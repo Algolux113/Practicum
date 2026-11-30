@@ -151,6 +151,9 @@ class MicroservicesTests(unittest.TestCase):
             with self.subTest(service=service):
                 self.request(service, "GET", "/swagger/index.html", 200)
                 spec = self.request(service, "GET", "/openapi/v1.json", 200)
+                self.assertTrue(spec["openapi"].startswith("3.1."))
+                with urlopen(f"http://127.0.0.1:{PORTS[service]}/swagger/index.html", timeout=5) as page:
+                    self.assertIn(b"/openapi/v1.json", page.read())
                 bearer = spec["components"]["securitySchemes"]["Bearer"]
                 self.assertEqual((bearer["type"], bearer["scheme"], bearer["bearerFormat"]),
                                  ("http", "bearer", "JWT"))

@@ -28,7 +28,12 @@ public partial class Program
         if (app.Environment.IsDevelopment())
         {
             app.MapOpenApi();
-            app.UseSwaggerUi(options => options.DocumentPath = "/openapi/v1.json");
+            app.UseSwaggerUi(options =>
+            {
+                options.SwaggerRoutes.Add(new NSwag.AspNetCore.SwaggerUiRoute("Practicum Events", "/openapi/v1.json"));
+                options.DocExpansion = "list";
+                options.DefaultModelsExpandDepth = -1;
+            });
         }
 
         app.UseHttpsRedirection();

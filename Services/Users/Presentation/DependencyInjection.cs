@@ -74,6 +74,7 @@ public static class DependencyInjection
 
         services.AddOpenApi(options =>
         {
+            options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_1;
             const string schemeId = JwtBearerDefaults.AuthenticationScheme;
             options.AddDocumentTransformer((document, _, _) =>
             {
