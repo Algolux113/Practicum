@@ -1,0 +1,8 @@
+**
+!global.json
+!Contracts/
+!Contracts/**
+!Services/
+!Services/**
+**/bin/
+**/obj/
