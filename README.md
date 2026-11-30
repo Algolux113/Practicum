@@ -1,5 +1,28 @@
 # Practicum
-ASP.NET Core API для событий и бронирований с хранением данных в PostgreSQL через EF Core.
+Микросервисное приложение для управления событиями и бронирования мест на
+ASP.NET Core и .NET 11. У каждого сервиса своя база PostgreSQL, а Bookings и
+Events согласуют резервирование и отмену через Apache Kafka.
+
+[![Microservices CI](https://github.com/Algolux113/Practicum/actions/workflows/dotnet.yml/badge.svg?branch=main)](https://github.com/Algolux113/Practicum/actions/workflows/dotnet.yml)
+
+## Архитектура и Swagger
+
+![Архитектура Practicum: Users, Bookings и Events, отдельные базы PostgreSQL, JWT и обмен через три топика Kafka](portfolio/architecture.png)
+
+[Users — регистрация и вход](portfolio/swagger-users.png) ·
+[Events — управление событиями](portfolio/swagger-events.png) ·
+[Bookings — создание, просмотр и отмена брони](portfolio/swagger-bookings.png)
+
+<details>
+<summary>Посмотреть скриншоты Swagger</summary>
+
+![Swagger Users: регистрация, вход и кнопка Authorize](portfolio/swagger-users.png)
+
+![Swagger Events: операции CRUD и защищённые эндпоинты](portfolio/swagger-events.png)
+
+![Swagger Bookings: создание, просмотр и отмена брони](portfolio/swagger-bookings.png)
+
+</details>
 
 ## Спринт 9
 

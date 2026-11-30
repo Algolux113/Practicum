@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>Practicum — архитектура</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0c1526; color: #edf4ff; font-family: "Segoe UI", sans-serif; }
+  main { width: 1600px; height: 850px; padding: 54px 70px; background: radial-gradient(ellipse at 84% 0%, #1c2d4a, #0c1526 63%); }
+  header { display: flex; justify-content: space-between; align-items: center; }
+  h1 { margin: 0; font-size: 66px; letter-spacing: -2px; line-height: 1; }
+  header p { margin: 14px 0 0; font-size: 25px; color: #a6b8d2; }
+  .stack { font: 18px Consolas, monospace; color: #b4c7e3; align-self: flex-start; margin-top: 12px; }
+  .client { text-align: center; margin: 32px auto 0; padding: 11px 18px; width: max-content; border: 1px solid #334b6b; border-radius: 12px; font-size: 19px; color: #d5e4f8; }
+  .auth { text-align: center; color: #a6b8d2; margin: 11px 0 13px; font-size: 17px; }
+  .services { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  article { --accent: #6de3bc; background: #13223a; border: 1px solid #2b4161; border-top: 4px solid var(--accent); border-radius: 15px; padding: 18px 23px 21px; }
+  article:nth-child(2) { --accent: #ffc27f; }
+  article:nth-child(3) { --accent: #8abdff; }
+  h2 { margin: 0; font-size: 31px; }
+  .port { float: right; font: 17px Consolas, monospace; color: var(--accent); margin-top: 10px; }
+  article p { margin: 9px 0 17px; font-size: 17px; color: #c4d3e8; }
+  .db { font: 17px Consolas, monospace; padding: 10px 12px; border-radius: 8px; background: #0d192c; }
+  .db strong { color: var(--accent); }
+  .kafka { margin-top: 24px; padding: 19px 23px 20px; border: 1px solid #365475; border-radius: 15px; background: #13223a; }
+  .kafka h2 { font-size: 25px; margin-bottom: 13px; }
+  .key { float: right; font: 16px Consolas, monospace; color: #b4c7e3; margin-top: 7px; }
+  .row { display: grid; grid-template-columns: 130px 25px 290px 25px 125px 1fr; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #263d5b; font-size: 17px; }
+  code { font: 16px Consolas, monospace; color: #d6e7ff; }
+  .arrow { color: #9eb4d0; }
+  .events { color: #8abdff; }
+  .bookings { color: #ffc27f; }
+  .flow { margin-top: 23px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .flow div { border-left: 2px solid #4b6b94; padding-left: 13px; color: #c4d3e8; font-size: 17px; }
+  .flow strong { display: block; margin-bottom: 5px; color: #edf4ff; font-size: 18px; }
+</style>
+<main>
+  <header>
+    <div><h1>Practicum</h1><p>Архитектура сервиса событий и бронирований</p></div>
+    <div class="stack">ASP.NET Core · .NET 11 · Docker Compose</div>
+  </header>
+
+  <div class="client">Клиент / Swagger UI</div>
+  <div class="auth">↓ HTTP API &nbsp;·&nbsp; JWT выдаёт Users, проверяют Events и Bookings</div>
+  <section class="services" aria-label="Микросервисы">
+    <article><span class="port">:5101</span><h2>Users</h2><p>Регистрация, вход и выдача JWT</p><div class="db">PostgreSQL &nbsp;<strong>users</strong></div></article>
+    <article><span class="port">:5103</span><h2>Bookings</h2><p>Создание, подтверждение и отмена броней</p><div class="db">PostgreSQL &nbsp;<strong>bookings</strong> · outbox</div></article>
+    <article><span class="port">:5102</span><h2>Events</h2><p>CRUD событий и резервирование мест</p><div class="db">PostgreSQL &nbsp;<strong>events</strong> · резервы и outbox</div></article>
+  </section>
+
+  <section class="kafka" aria-label="Топики Kafka">
+    <span class="key">ZooKeeper · ключ сообщения EventId</span><h2>Apache Kafka</h2>
+    <div class="row"><strong class="bookings">Bookings</strong><span class="arrow">→</span><code>booking-seat-commands</code><span class="arrow">→</span><strong class="events">Events</strong><span><code>ReserveSeats</code> / <code>ReleaseSeats</code></span></div>
+    <div class="row"><strong class="events">Events</strong><span class="arrow">→</span><code>booking-seat-results</code><span class="arrow">→</span><strong class="bookings">Bookings</strong><span><code>BookingSeatResult</code></span></div>
+    <div class="row"><strong class="bookings">Bookings</strong><span class="arrow">→</span><code>booking-confirmed</code><span class="arrow">→</span><strong class="events">Events</strong><span><code>BookingConfirmed</code></span></div>
+  </section>
+  <section class="flow" aria-label="Обработка бронирования">
+    <div><strong>Бронирование места</strong>Events сохраняет резерв и результат одной транзакцией.</div>
+    <div><strong>Подтверждение</strong>Bookings назначает Confirmed после успешного резерва.</div>
+    <div><strong>Отмена</strong>Events возвращает место один раз по BookingId.</div>
+  </section>
+</main>
+</html>
