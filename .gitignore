@@ -1,3 +1,21 @@
-bin
-obj
-.claude/launch.json
+# .NET
+bin/
+obj/
+TestResults/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Локальные настройки Docker Compose
+.env
+.env.*
+!.env.example
+/compose.override.yaml
+/compose.override.yml
