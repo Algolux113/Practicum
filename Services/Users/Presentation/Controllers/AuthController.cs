@@ -4,6 +4,7 @@ using Practicum.Users.Domain.Exceptions;
 using Practicum.Users.Domain.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using UserModel = Practicum.Users.Domain.Models.User;
 
 namespace Practicum.Users.Presentation.Controllers;
 
@@ -37,6 +38,8 @@ public sealed class AuthController(IUserService userService, IWebHostEnvironment
 
     public sealed record Credentials([Required] string Login, [Required] string Password);
     public sealed record RegistrationRequest(
-        [Required] string Login, [Required] string Password, UserRole Role = UserRole.User);
+        [Required, MaxLength(UserModel.MaxLoginLength, ErrorMessage = "Логин не должен превышать {1} символов.")] string Login,
+        [Required] string Password,
+        UserRole Role = UserRole.User);
     public sealed record TokenResponse(string Token);
 }

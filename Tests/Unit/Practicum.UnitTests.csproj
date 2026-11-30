@@ -15,6 +15,7 @@
     <ProjectReference Include="../../Services/Events/Infrastructure/Practicum.Events.Infrastructure.csproj" />
     <ProjectReference Include="../../Services/Events/Presentation/Practicum.Events.Presentation.csproj" />
     <ProjectReference Include="../../Services/Bookings/Application/Practicum.Bookings.Application.csproj" />
+    <ProjectReference Include="../../Services/Bookings/Presentation/Practicum.Bookings.Presentation.csproj" />
     <ProjectReference Include="../../Services/Users/Infrastructure/Practicum.Users.Infrastructure.csproj" />
     <ProjectReference Include="../../Services/Users/Presentation/Practicum.Users.Presentation.csproj" />
   </ItemGroup>

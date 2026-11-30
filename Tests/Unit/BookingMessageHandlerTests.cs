@@ -71,10 +71,12 @@ public sealed class BookingMessageHandlerTests
     }
 
     [Fact]
-    public async Task Cancellation_ReturnsSeatEvenAfterSoftDeletion()
+    public async Task Cancellation_ReturnsSeatFromPreviouslyDeletedEvent()
     {
-        await Command(cancel: false);
+        // Снимок данных, созданных до запрета удаления с резервами.
         _event.Delete();
+        Assert.True(_event.TryReserveSeats());
+        _reservations.Add(_bookingId, new BookingSeatReservation(_bookingId, _event.Id, 1));
 
         await Command(cancel: true);
 

@@ -81,8 +81,22 @@ class MicroservicesTests(unittest.TestCase):
             "totalSeats": capacity,
         })["id"]
         path = f"/events/{event_id}"
-        self.addCleanup(self.request, "events", "DELETE", path, 204, admin)
+        self.addCleanup(self.delete_event_after_releases, path, admin)
         return path
+
+    def delete_event_after_releases(self, path, admin):
+        def deleted():
+            result = self.request("events", "DELETE", path, (204, 404, 409), admin)
+            return result is None or result["status"] == 404
+
+        self.wait_until(deleted, f"Events did not release the seats before deleting {path}")
+
+    def test_registration_rejects_overlong_login(self):
+        error = self.request("users", "POST", "/auth/register", 400, payload={
+            "login": "я" * 101,
+            "password": uuid4().hex,
+        })
+        self.assertIn("100", error["detail"])
 
     def test_each_service_applies_its_own_migrations(self):
         expected = {
@@ -236,7 +250,8 @@ class MicroservicesTests(unittest.TestCase):
         )
 
     def test_only_one_booking_confirms_for_last_seat_and_cancellation_releases_it(self):
-        event_path = self.create_event(self.login("Admin"), capacity=1)
+        admin = self.login("Admin")
+        event_path = self.create_event(admin, capacity=1)
         owner = self.login("User")
         other = self.login("User")
 
@@ -255,6 +270,8 @@ class MicroservicesTests(unittest.TestCase):
         statuses = self.wait_until(terminal_statuses, "Bookings did not reach terminal statuses")
         self.assertCountEqual(statuses, ["Confirmed", "Rejected"])
         self.assertEqual(self.request("events", "GET", event_path, 200)["availableSeats"], 0)
+        conflict = self.request("events", "DELETE", event_path, 409, admin)
+        self.assertEqual(conflict["title"], "Event has reservations")
         confirmed_path, token = requests[statuses.index("Confirmed")]
         self.request("bookings", "DELETE", confirmed_path, 204, token)
         self.request("bookings", "DELETE", confirmed_path, 204, token)
@@ -308,7 +325,7 @@ class MicroservicesTests(unittest.TestCase):
         self.request("events", "POST", "/events", 403, owner, event)
         event_id = self.request("events", "POST", "/events", 201, admin, event)["id"]
         event_path = f"/events/{event_id}"
-        self.addCleanup(self.request, "events", "DELETE", event_path, 204, admin)
+        self.addCleanup(self.delete_event_after_releases, event_path, admin)
         self.request("events", "PUT", event_path, 403, owner, event)
         self.request("events", "DELETE", event_path, 403, owner)
         self.assertEqual(self.request("events", "GET", event_path, 200)["availableSeats"], 3)

@@ -63,7 +63,7 @@ public class GlobalExceptionHandlingMiddleware(
             Status = statusCode,
             Title = title,
             Type = type,
-            Detail = ex.Message,
+            Detail = statusCode >= StatusCodes.Status500InternalServerError ? "Внутренняя ошибка сервера." : ex.Message,
             Instance = httpContext.Request.Path
         };
 
@@ -82,6 +82,10 @@ public class GlobalExceptionHandlingMiddleware(
                 StatusCodes.Status400BadRequest,
                 "Validation error",
                 "https://tools.ietf.org/html/rfc7231#section-6.5.1"),
+            EventHasReservationsException => (
+                StatusCodes.Status409Conflict,
+                "Event has reservations",
+                "https://www.rfc-editor.org/rfc/rfc9110#section-15.5.10"),
             ConcurrencyConflictException => (
                 StatusCodes.Status409Conflict,
                 "Concurrency conflict",

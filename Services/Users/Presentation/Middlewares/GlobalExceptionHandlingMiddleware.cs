@@ -63,7 +63,7 @@ public class GlobalExceptionHandlingMiddleware(
             Status = statusCode,
             Title = title,
             Type = type,
-            Detail = ex.Message,
+            Detail = statusCode >= StatusCodes.Status500InternalServerError ? "Внутренняя ошибка сервера." : ex.Message,
             Instance = httpContext.Request.Path
         };
 

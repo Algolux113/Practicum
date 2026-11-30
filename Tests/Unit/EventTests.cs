@@ -7,6 +7,20 @@ public sealed class EventTests
 {
     private static readonly DateTime Start = new(2030, 1, 1, 12, 0, 0, DateTimeKind.Utc);
 
+    [Fact]
+    public void Delete_RejectsOccupiedEventUntilSeatsAreReleased()
+    {
+        var item = Event.Create("Событие", null, Start, Start.AddHours(1), 2);
+        Assert.True(item.TryReserveSeats());
+
+        Assert.Throws<EventHasReservationsException>(item.Delete);
+        Assert.False(item.IsDeleted);
+
+        item.ReleaseSeats();
+        item.Delete();
+        Assert.True(item.IsDeleted);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]

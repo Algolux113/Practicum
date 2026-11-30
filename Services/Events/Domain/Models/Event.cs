@@ -89,7 +89,13 @@ public class Event
         AvailableSeats = availableSeats;
     }
 
-    public void Delete() => IsDeleted = true;
+    public void Delete()
+    {
+        if (AvailableSeats < TotalSeats)
+            throw new EventHasReservationsException();
+
+        IsDeleted = true;
+    }
 
     private static DateTime Normalize(DateTime value) => value.Kind switch
     {

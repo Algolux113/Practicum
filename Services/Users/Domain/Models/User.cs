@@ -4,6 +4,8 @@ namespace Practicum.Users.Domain.Models;
 
 public class User
 {
+    public const int MaxLoginLength = 100;
+
     private User() { }
 
     public Guid Id { get; private set; }
@@ -21,6 +23,8 @@ public class User
     {
         if (string.IsNullOrWhiteSpace(login))
             throw new ValidationException(nameof(login), "Логин обязателен.");
+        if (login.Length > MaxLoginLength)
+            throw new ValidationException(nameof(login), $"Логин не должен превышать {MaxLoginLength} символов.");
         ValidatePasswordHash(passwordHash);
         if (!Enum.IsDefined(role))
             throw new ValidationException(nameof(role), "Указана недопустимая роль.");
