@@ -1,13 +1,14 @@
 using System.Text.Json;
-using Domain.Exceptions;
+using Practicum.Users.Domain.Exceptions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Presentation.Middlewares;
+using UserMiddleware = Practicum.Users.Presentation.Middlewares.GlobalExceptionHandlingMiddleware;
+using EventMiddleware = Practicum.Events.Presentation.Middlewares.GlobalExceptionHandlingMiddleware;
 
-namespace Tests;
+namespace Practicum.UnitTests;
 
-public class ConcurrencyConflictResponseTests
+public class ProblemDetailsTests
 {
     [Fact]
     public async Task InvalidCredentials_ShouldReturn400ProblemDetails()
@@ -16,8 +17,8 @@ public class ConcurrencyConflictResponseTests
         await using var body = new MemoryStream();
         var context = new DefaultHttpContext { RequestServices = provider };
         context.Response.Body = body;
-        var middleware = new GlobalExceptionHandlingMiddleware(_ => throw new InvalidCredentialsException(),
-            NullLogger<GlobalExceptionHandlingMiddleware>.Instance);
+        var middleware = new UserMiddleware(_ => throw new InvalidCredentialsException(),
+            NullLogger<UserMiddleware>.Instance);
 
         await middleware.InvokeAsync(context);
 
@@ -35,8 +36,8 @@ public class ConcurrencyConflictResponseTests
         var context = new DefaultHttpContext { RequestServices = provider };
         await using var body = new MemoryStream();
         context.Response.Body = body;
-        var middleware = new GlobalExceptionHandlingMiddleware(_ => throw new ConcurrencyConflictException(),
-            NullLogger<GlobalExceptionHandlingMiddleware>.Instance);
+        var middleware = new EventMiddleware(_ => throw new Practicum.Events.Domain.Exceptions.ConcurrencyConflictException(),
+            NullLogger<EventMiddleware>.Instance);
 
         await middleware.InvokeAsync(context);
 

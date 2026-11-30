@@ -1,10 +1,8 @@
-using Domain.Models;
-using Domain.Exceptions;
-using Microsoft.Extensions.DependencyInjection;
-using Application.Interfaces;
-using Application.DTOs;
+using Practicum.Events.Domain.Models;
+using Practicum.Events.Domain.Exceptions;
+using Practicum.Events.Application.DTOs;
 
-namespace Tests;
+namespace Practicum.UnitTests;
 
 public partial class EventServiceIntegrationTests
 {
@@ -43,9 +41,7 @@ public partial class EventServiceIntegrationTests
             EndAt = DateTime.UtcNow.AddHours(2), TotalSeats = 3
         };
         var created = await service.CreateAsync(dto);
-        var bookingService = _scope.ServiceProvider.GetRequiredService<IBookingService>();
-        await bookingService.CreateBookingAsync(created.Id, _userId);
-        await bookingService.CreateBookingAsync(created.Id, _userId);
+        await ReserveSeatsAsync(created.Id, 2);
         dto.TotalSeats = 1;
 
         // Act / Assert
@@ -80,9 +76,7 @@ public partial class EventServiceIntegrationTests
         var eventService = CreateEventService();
         var eventItem = Event.Create("Событие", null, DateTime.UtcNow.AddHours(1), DateTime.UtcNow.AddHours(2), 3);
         eventItem = await eventService.CreateAsync(eventItem.ToDto());
-        using var otherScope = _serviceProvider.CreateScope();
-        var bookingService = otherScope.ServiceProvider.GetRequiredService<IBookingService>();
-        await bookingService.CreateBookingAsync(eventItem.Id, _userId);
+        await ReserveSeatsAsync(eventItem.Id, 1);
 
         // Act
         var update = eventItem.ToDto();

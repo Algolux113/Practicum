@@ -1,7 +1,7 @@
-using Application.DTOs;
-using Domain.Models;
+using Practicum.Events.Application.DTOs;
+using Practicum.Events.Domain.Models;
 
-namespace Tests;
+namespace Practicum.UnitTests;
 
 internal static class EventTestMapping
 {

@@ -1,6 +1,6 @@
-using Domain.Models;
+using Practicum.Events.Domain.Models;
 
-namespace Tests;
+namespace Practicum.UnitTests;
 
 public partial class EventServiceIntegrationTests
 {

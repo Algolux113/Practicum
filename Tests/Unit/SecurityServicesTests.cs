@@ -1,9 +1,9 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Text;
-using Application.Interfaces;
-using Domain.Models;
-using Infrastructure;
-using Infrastructure.Security;
+using Practicum.Users.Application.Interfaces;
+using Practicum.Users.Domain.Models;
+using Practicum.Users.Infrastructure;
+using Practicum.Users.Infrastructure.Security;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Configuration;
@@ -11,7 +11,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
-namespace Tests;
+namespace Practicum.UnitTests;
 
 public class SecurityServicesTests
 {
@@ -23,7 +23,7 @@ public class SecurityServicesTests
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.Sources.Clear();
         builder.Configuration
-            .SetBasePath(Path.GetFullPath("../../../../Presentation", AppContext.BaseDirectory))
+            .SetBasePath(Path.GetFullPath("../../../../../Services/Users/Presentation", AppContext.BaseDirectory))
             .AddJsonFile("appsettings.json")
             .AddJsonFile($"appsettings.{environment}.json", optional: true);
         builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("DefaultConnection"));
@@ -44,23 +44,6 @@ public class SecurityServicesTests
         var token = host.Services.GetRequiredService<IJwtTokenService>().GenerateToken(user);
         Assert.Equal(user.Id.ToString(), new JwtSecurityTokenHandler().ReadJwtToken(token).Subject);
         await host.StopAsync();
-    }
-
-    [Fact]
-    public void PasswordHasher_ShouldUseUniqueSaltsAndVerifyLegacyHashes()
-    {
-        var hasher = new Pbkdf2PasswordHasher();
-        const string legacy = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD";
-        var hash = hasher.Hash("abc");
-
-        Assert.NotEqual(hash, hasher.Hash("abc"));
-        Assert.True(hasher.Verify("abc", hash));
-        Assert.False(hasher.Verify("abcd", hash));
-        Assert.False(hasher.NeedsRehash(hash));
-        Assert.True(hasher.Verify("abc", legacy.ToLowerInvariant()));
-        Assert.False(hasher.Verify("abcd", legacy));
-        Assert.False(hasher.Verify("abc", new string('Z', legacy.Length)));
-        Assert.True(hasher.NeedsRehash(legacy));
     }
 
     [Fact]

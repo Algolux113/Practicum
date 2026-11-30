@@ -1,10 +1,10 @@
-using Domain.Exceptions;
-using Domain.Models;
-using Infrastructure.DataAccess;
+using Practicum.Events.Domain.Exceptions;
+using Practicum.Events.Domain.Models;
+using Practicum.Events.Infrastructure.DataAccess;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
-namespace Tests;
+namespace Practicum.UnitTests;
 
 public class UnitOfWorkConcurrencyTests
 {
@@ -59,8 +59,8 @@ public class UnitOfWorkConcurrencyTests
         Assert.Empty(await context.Events.ToListAsync());
     }
 
-    private static AppDbContext CreateContext(SaveChangesInterceptor interceptor) => new(
-        new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString())
+    private static EventsDbContext CreateContext(SaveChangesInterceptor interceptor) => new(
+        new DbContextOptionsBuilder<EventsDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString())
             .AddInterceptors(interceptor).Options);
 
     private sealed class ConflictInterceptor(int failures, CancellationTokenSource? cancellation = null) : SaveChangesInterceptor

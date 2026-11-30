@@ -1,8 +1,48 @@
 <Solution>
-  <Project Path="Application/Application.csproj" />
-  <Project Path="Domain/Domain.csproj" />
-  <Project Path="Infrastructure/Infrastructure.csproj" />
-  <Project Path="Presentation/Presentation.csproj" />
-  <Project Path="IntegrationTests/IntegrationTests.csproj" />
-  <Project Path="Tests/Tests.csproj" />
+  <Folder Name="/Contracts/">
+    <Project Path="Contracts/Practicum.Contracts.csproj" />
+  </Folder>
+  <Folder Name="/Services/" />
+  <Folder Name="/Services/Bookings/" />
+  <Folder Name="/Services/Bookings/Application/">
+    <Project Path="Services/Bookings/Application/Practicum.Bookings.Application.csproj" />
+  </Folder>
+  <Folder Name="/Services/Bookings/Domain/">
+    <Project Path="Services/Bookings/Domain/Practicum.Bookings.Domain.csproj" />
+  </Folder>
+  <Folder Name="/Services/Bookings/Infrastructure/">
+    <Project Path="Services/Bookings/Infrastructure/Practicum.Bookings.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/Services/Bookings/Presentation/">
+    <Project Path="Services/Bookings/Presentation/Practicum.Bookings.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/Services/Events/" />
+  <Folder Name="/Services/Events/Application/">
+    <Project Path="Services/Events/Application/Practicum.Events.Application.csproj" />
+  </Folder>
+  <Folder Name="/Services/Events/Domain/">
+    <Project Path="Services/Events/Domain/Practicum.Events.Domain.csproj" />
+  </Folder>
+  <Folder Name="/Services/Events/Infrastructure/">
+    <Project Path="Services/Events/Infrastructure/Practicum.Events.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/Services/Events/Presentation/">
+    <Project Path="Services/Events/Presentation/Practicum.Events.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/Services/Users/" />
+  <Folder Name="/Services/Users/Application/">
+    <Project Path="Services/Users/Application/Practicum.Users.Application.csproj" />
+  </Folder>
+  <Folder Name="/Services/Users/Domain/">
+    <Project Path="Services/Users/Domain/Practicum.Users.Domain.csproj" />
+  </Folder>
+  <Folder Name="/Services/Users/Infrastructure/">
+    <Project Path="Services/Users/Infrastructure/Practicum.Users.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/Services/Users/Presentation/">
+    <Project Path="Services/Users/Presentation/Practicum.Users.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/Unit/Practicum.UnitTests.csproj" />
+  </Folder>
 </Solution>

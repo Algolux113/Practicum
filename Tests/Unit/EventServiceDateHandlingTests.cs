@@ -1,8 +1,8 @@
-using Application.Common;
-using Domain.Models;
-using Application.DTOs;
+using Practicum.Events.Application.Common;
+using Practicum.Events.Domain.Models;
+using Practicum.Events.Application.DTOs;
 
-namespace Tests;
+namespace Practicum.UnitTests;
 
 public partial class EventServiceIntegrationTests
 {
@@ -54,7 +54,7 @@ public partial class EventServiceIntegrationTests
         var invalidEvent = Event.Create("Invalid Event", null, new DateTime(2024, 6, 15, 17, 00, 00), new DateTime(2024, 6, 15, 09, 00, 00), 100);
 
         // Act / Assert
-        await Assert.ThrowsAsync<Domain.Exceptions.ValidationException>(() => eventService.CreateAsync(invalidEvent.ToDto()));
+        await Assert.ThrowsAsync<Practicum.Events.Domain.Exceptions.ValidationException>(() => eventService.CreateAsync(invalidEvent.ToDto()));
         Assert.Empty((await eventService.GetAllAsync()).Items);
     }
 
@@ -72,7 +72,7 @@ public partial class EventServiceIntegrationTests
         var invalidUpdatedEvent = Event.Create("Updated Event", null, new DateTime(2024, 5, 21, 15, 00, 00), new DateTime(2024, 5, 21, 09, 00, 00), 100);
 
         // Act
-        await Assert.ThrowsAsync<Domain.Exceptions.ValidationException>(() =>
+        await Assert.ThrowsAsync<Practicum.Events.Domain.Exceptions.ValidationException>(() =>
             eventService.UpdateAsync(originalEvent.Id, invalidUpdatedEvent.ToDto()));
         var result = (await eventService.GetAsync(originalEvent.Id));
 

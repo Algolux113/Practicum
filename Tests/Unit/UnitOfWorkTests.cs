@@ -1,10 +1,10 @@
-using Domain.Models;
-using Infrastructure.DataAccess;
-using Infrastructure.DataAccess.Repositories;
+using Practicum.Events.Domain.Models;
+using Practicum.Events.Infrastructure.DataAccess;
+using Practicum.Events.Infrastructure.DataAccess.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
-namespace Tests;
+namespace Practicum.UnitTests;
 
 public class UnitOfWorkTests
 {
@@ -15,15 +15,14 @@ public class UnitOfWorkTests
     {
         // Arrange
         var failure = new SaveFailure();
-        var options = new DbContextOptionsBuilder<AppDbContext>()
+        var options = new DbContextOptionsBuilder<EventsDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .AddInterceptors(failure).Options;
-        await using var context = new AppDbContext(options);
+        await using var context = new EventsDbContext(options);
         var original = Event.Create("Исходное событие", null, DateTime.UtcNow, DateTime.UtcNow.AddHours(1), 2);
         context.Events.Add(original);
         await context.SaveChangesAsync();
         var events = new EventRepository(context);
-        var bookings = new BookingRepository(context);
         var unitOfWork = new UnitOfWork(context);
         failure.Enabled = failOnSave;
 
@@ -32,7 +31,6 @@ public class UnitOfWorkTests
         {
             var eventItem = (await events.GetForUpdateAsync(original.Id))!;
             eventItem.TryReserveSeats();
-            await bookings.AddAsync(Booking.Create(eventItem.Id, Guid.NewGuid()));
             if (!failOnSave)
                 throw new InvalidOperationException("Сбой операции");
             return true;
@@ -49,7 +47,6 @@ public class UnitOfWorkTests
             return true;
         });
         Assert.Equal(2, await context.Events.CountAsync());
-        Assert.Empty(await context.Bookings.ToListAsync());
         Assert.Equal(2, (await events.GetAsync(original.Id))!.AvailableSeats);
     }
 

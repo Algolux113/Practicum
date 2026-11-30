@@ -1,8 +1,10 @@
+using Practicum.Bookings.Domain.Models;
+using Practicum.Bookings.Application.DTOs;
 using System.Text.Json;
-using Application.DTOs;
-using Domain.Models;
+using Practicum.Events.Application.DTOs;
+using Practicum.Events.Domain.Models;
 
-namespace Tests;
+namespace Practicum.UnitTests;
 
 public class ResponseDtoTests
 {

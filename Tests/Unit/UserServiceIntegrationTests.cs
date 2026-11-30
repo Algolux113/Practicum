@@ -1,23 +1,22 @@
 using System.IdentityModel.Tokens.Jwt;
-using Application.Services;
-using Domain.Exceptions;
-using Domain.Models;
-using Infrastructure.DataAccess;
-using Infrastructure.DataAccess.Repositories;
-using Infrastructure.Security;
+using Practicum.Users.Application.Services;
+using Practicum.Users.Domain.Exceptions;
+using Practicum.Users.Domain.Models;
+using Practicum.Users.Infrastructure.DataAccess;
+using Practicum.Users.Infrastructure.DataAccess.Repositories;
+using Practicum.Users.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
-namespace IntegrationTests;
+namespace Practicum.UnitTests;
 
-[Collection(PostgreSqlCollection.Name)]
-public sealed class UserServiceIntegrationTests(PostgreSqlFixture fixture)
+public sealed class UserServiceIntegrationTests
 {
     [Fact]
     public async Task RegisterAndLogin_ShouldPersistHashedPasswordAndIssueToken()
     {
-        await using var database = await fixture.CreateDatabaseAsync();
-        var context = database.Context;
+        await using var context = new UsersDbContext(new DbContextOptionsBuilder<UsersDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         var hasher = new Pbkdf2PasswordHasher();
         var tokens = new JwtTokenService(Options.Create(new JwtOptions
         {

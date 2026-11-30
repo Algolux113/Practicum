@@ -1,8 +1,8 @@
 using System.ComponentModel.DataAnnotations;
-using Domain.Models;
-using Application.DTOs;
+using Practicum.Events.Domain.Models;
+using Practicum.Events.Application.DTOs;
 
-namespace Tests;
+namespace Practicum.UnitTests;
 
 public class EventDtoValidationTests
 {
