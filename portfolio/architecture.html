@@ -5,7 +5,7 @@
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; background: #0c1526; color: #edf4ff; font-family: "Segoe UI", sans-serif; }
-  main { width: 1600px; height: 850px; padding: 54px 70px; background: radial-gradient(ellipse at 84% 0%, #1c2d4a, #0c1526 63%); }
+  main { width: 1600px; height: 880px; padding: 54px 70px; background: radial-gradient(ellipse at 84% 0%, #1c2d4a, #0c1526 63%); }
   header { display: flex; justify-content: space-between; align-items: center; }
   h1 { margin: 0; font-size: 66px; letter-spacing: -2px; line-height: 1; }
   header p { margin: 14px 0 0; font-size: 25px; color: #a6b8d2; }
@@ -29,7 +29,7 @@
   .arrow { color: #9eb4d0; }
   .events { color: #8abdff; }
   .bookings { color: #ffc27f; }
-  .flow { margin-top: 23px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .flow { margin-top: 23px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
   .flow div { border-left: 2px solid #4b6b94; padding-left: 13px; color: #c4d3e8; font-size: 17px; }
   .flow strong { display: block; margin-bottom: 5px; color: #edf4ff; font-size: 18px; }
 </style>
@@ -48,8 +48,8 @@
   </section>
 
   <section class="kafka" aria-label="Топики Kafka">
-    <span class="key">ZooKeeper · ключ сообщения EventId</span><h2>Apache Kafka</h2>
-    <div class="row"><strong class="bookings">Bookings</strong><span class="arrow">→</span><code>booking-seat-commands</code><span class="arrow">→</span><strong class="events">Events</strong><span><code>ReserveSeats</code> / <code>ReleaseSeats</code></span></div>
+    <span class="key">KRaft · один узел: брокер и контроллер · ключ EventId</span><h2>Apache Kafka</h2>
+    <div class="row"><strong class="bookings">Bookings</strong><span class="arrow">→</span><code>booking-seat-commands</code><span class="arrow">→</span><strong class="events">Events</strong><span><code>ReserveSeats</code> / <code>ReleaseSeats</code> / <code>CheckBookingCompletion</code></span></div>
     <div class="row"><strong class="events">Events</strong><span class="arrow">→</span><code>booking-seat-results</code><span class="arrow">→</span><strong class="bookings">Bookings</strong><span><code>BookingSeatResult</code></span></div>
     <div class="row"><strong class="bookings">Bookings</strong><span class="arrow">→</span><code>booking-confirmed</code><span class="arrow">→</span><strong class="events">Events</strong><span><code>BookingConfirmed</code></span></div>
   </section>
@@ -57,6 +57,7 @@
     <div><strong>Бронирование места</strong>Events сохраняет резерв и результат одной транзакцией.</div>
     <div><strong>Подтверждение</strong>Bookings назначает Confirmed после успешного резерва.</div>
     <div><strong>Отмена</strong>Events возвращает место один раз по BookingId.</div>
+    <div><strong>Сверка броней</strong>Pending: повтор результата без повторного резерва. Confirmed → Completed после окончания события.</div>
   </section>
 </main>
 </html>
