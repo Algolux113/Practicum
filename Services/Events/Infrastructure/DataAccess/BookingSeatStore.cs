@@ -12,8 +12,11 @@ internal sealed class BookingSeatStore(EventsDbContext context) : IBookingSeatSt
 
     public void Add(BookingSeatReservation reservation) => context.BookingSeatReservations.Add(reservation);
 
+    public Task<bool> HasPendingResultAsync(Guid bookingId, CancellationToken cancellationToken) =>
+        context.PendingSeatResults.AnyAsync(item => item.BookingId == bookingId, cancellationToken);
+
     public void AddResult(BookingSeatResult result) =>
-        context.PendingSeatResults.Add(new PendingSeatResult(result.BookingId, result.EventId, result.Reserved));
+        context.PendingSeatResults.Add(new PendingSeatResult(result.BookingId, result.EventId, result.Reserved, result.Completed));
 }
 
-internal sealed record PendingSeatResult(Guid BookingId, Guid EventId, bool Reserved);
+internal sealed record PendingSeatResult(Guid BookingId, Guid EventId, bool Reserved, bool Completed);

@@ -86,7 +86,7 @@ public class GlobalExceptionHandlingMiddleware(
                 StatusCodes.Status403Forbidden,
                 "Forbidden",
                 "https://www.rfc-editor.org/rfc/rfc9110#section-15.5.4"),
-            ActiveBookingLimitExceededException => (
+            ActiveBookingLimitExceededException or IdempotencyConflictException => (
                 StatusCodes.Status409Conflict,
                 "Conflict",
                 "https://www.rfc-editor.org/rfc/rfc9110#section-15.5.10"),

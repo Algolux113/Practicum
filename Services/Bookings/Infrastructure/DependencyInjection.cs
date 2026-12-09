@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<IBookingOutbox, BookingOutbox>();
         services.AddSingleton<IBookingMessagePublisher, KafkaBookingMessagePublisher>();
         services.AddHostedService<BookingOutboxPublisher>();
+        services.AddHostedService<BookingReconciliationWorker>();
         services.AddHostedService<BookingSeatResultSubscriber>();
         services.AddOptions<KafkaOptions>()
             .Validate(options => !string.IsNullOrWhiteSpace(options.BootstrapServers),

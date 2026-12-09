@@ -30,6 +30,8 @@ public sealed class BookingMessageHandlerTests
             .ReturnsAsync((Guid id, CancellationToken _) => _reservations.GetValueOrDefault(id));
         _store.Setup(store => store.Add(It.IsAny<BookingSeatReservation>()))
             .Callback<BookingSeatReservation>(reservation => _reservations.Add(reservation.BookingId, reservation));
+        _store.Setup(store => store.HasPendingResultAsync(It.IsAny<Guid>(), default))
+            .ReturnsAsync((Guid id, CancellationToken _) => _results.Any(result => result.BookingId == id));
         _store.Setup(store => store.AddResult(It.IsAny<BookingSeatResult>()))
             .Callback<BookingSeatResult>(_results.Add);
         _inbox.Setup(inbox => inbox.ContainsAsync(It.IsAny<Guid>(), default))
@@ -68,6 +70,35 @@ public sealed class BookingMessageHandlerTests
         Assert.True(_event.TryReserveSeats());
         await Command(cancel: true);
         Assert.Equal(3, _event.AvailableSeats);
+    }
+
+    [Fact]
+    public async Task Reconciliation_RepublishesMissingResultWithoutReservingAgain()
+    {
+        await Command(cancel: false);
+        _results.Clear();
+
+        await Command(cancel: false);
+
+        Assert.Equal(new BookingSeatResult(_bookingId, _event.Id, true), Assert.Single(_results));
+        Assert.Equal(3, _event.AvailableSeats);
+    }
+
+    [Fact]
+    public async Task CompletionCheck_UsesCurrentEndTimeWithoutChangingSeats()
+    {
+        _events.Setup(repository => repository.GetAsync(_event.Id, true, default)).ReturnsAsync(_event);
+        var command = new CheckBookingCompletion(_bookingId, _event.Id);
+        await _seatHandler.HandleAsync(command, default);
+        Assert.Empty(_results);
+
+        var past = DateTime.UtcNow.AddHours(-2);
+        _event.Update(_event.Title, null, past, past.AddHours(1), 4);
+        await _seatHandler.HandleAsync(command, default);
+        await _seatHandler.HandleAsync(command, default);
+
+        Assert.True(Assert.Single(_results).Completed);
+        Assert.Equal(4, _event.AvailableSeats);
     }
 
     [Fact]

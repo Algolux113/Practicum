@@ -7,5 +7,6 @@ public interface IBookingSeatStore
 {
     Task<BookingSeatReservation?> FindAsync(Guid bookingId, CancellationToken cancellationToken);
     void Add(BookingSeatReservation reservation);
+    Task<bool> HasPendingResultAsync(Guid bookingId, CancellationToken cancellationToken);
     void AddResult(BookingSeatResult result);
 }

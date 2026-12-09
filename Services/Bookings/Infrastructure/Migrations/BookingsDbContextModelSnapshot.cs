@@ -16,7 +16,7 @@ partial class BookingsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261130120848_UseSnakeCaseForBookingSeatCommandColumns";
+    public override string LastMigrationId => "20261209180000_AddBookingReconciliation";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -41,6 +41,15 @@ partial class BookingsDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("event_id");
 
+                b.Property<string>("IdempotencyKey")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("idempotency_key");
+
+                b.Property<DateTime?>("NextCheckAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("next_check_at");
+
                 b.Property<DateTime?>("ProcessedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("processed_at");
@@ -61,6 +70,11 @@ partial class BookingsDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("version");
 
                 b.HasKey("Id");
+
+                b.HasIndex("Status", "NextCheckAt");
+
+                b.HasIndex("UserId", "IdempotencyKey")
+                    .IsUnique();
 
                 b.HasIndex("UserId", "Status");
 
@@ -110,6 +124,12 @@ partial class BookingsDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("Cancel")
                     .HasColumnType("boolean")
                     .HasColumnName("cancel");
+
+                b.Property<bool>("CheckCompletion")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false)
+                    .HasColumnName("check_completion");
 
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone")

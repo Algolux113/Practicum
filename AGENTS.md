@@ -26,7 +26,7 @@
 - `Services/Events` обслуживает CRUD событий и хранит остаток мест.
 - `Services/Bookings` создаёт, читает и отменяет брони.
 - `Contracts` содержит публичные сообщения Kafka и имена трёх топиков:
-  `ReserveSeats` и `ReleaseSeats` в `booking-seat-commands`,
+  `ReserveSeats`, `ReleaseSeats` и `CheckBookingCompletion` в `booking-seat-commands`,
   `BookingSeatResult` в `booking-seat-results` и `BookingConfirmed`
   в `booking-confirmed`.
   У сервисов отдельные базы PostgreSQL. Межсервисные ссылки хранятся как UUID.
@@ -43,6 +43,12 @@
 - Bookings сохраняет `Pending` и команду резервирования одной транзакцией.
   Events применяет команду и сохраняет резерв и результат одной транзакцией.
   По результату Bookings устанавливает `Confirmed` или `Rejected`.
+- Bookings повторно запрашивает результат для зависшей `Pending` без
+  повторного резервирования места. Для `Confirmed` Events проверяет актуальное
+  время окончания, после чего Bookings переводит бронь в `Completed` и
+  исключает её из лимита. История сохраняется.
+- Заголовок `Idempotency-Key` необязателен. Ключ закреплён за пользователем и
+  исходным событием; повтор для другого события возвращает 409.
 - При переходе к `Confirmed` Bookings сохраняет `BookingConfirmed` вместе
   со статусом. Записи outbox публикуются после коммита с ключом `EventId` и
   удаляются после подтверждения Kafka.

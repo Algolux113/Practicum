@@ -62,6 +62,7 @@ public class EventsDbContext(DbContextOptions<EventsDbContext> options) : DbCont
             builder.Property(item => item.BookingId).HasColumnName("booking_id");
             builder.Property(item => item.EventId).HasColumnName("event_id");
             builder.Property(item => item.Reserved).HasColumnName("reserved");
+            builder.Property(item => item.Completed).HasColumnName("completed").HasDefaultValue(false);
         });
     }
 }

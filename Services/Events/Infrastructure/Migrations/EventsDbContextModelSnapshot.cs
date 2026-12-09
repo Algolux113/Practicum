@@ -16,7 +16,7 @@ partial class EventsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261130120850_UseSnakeCaseForBookingSeatColumns";
+    public override string LastMigrationId => "20261209180001_AddBookingCompletionResult";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -106,6 +106,12 @@ partial class EventsDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid")
                     .HasColumnName("booking_id");
+
+                b.Property<bool>("Completed")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false)
+                    .HasColumnName("completed");
 
                 b.Property<Guid>("EventId")
                     .HasColumnType("uuid")

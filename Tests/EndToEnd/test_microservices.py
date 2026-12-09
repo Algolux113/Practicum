@@ -29,8 +29,10 @@ def compose(*args, stdin=None, timeout=30):
 
 
 class MicroservicesTests(unittest.TestCase):
-    def request(self, service, method, path, expected, token=None, payload=None):
+    def request(self, service, method, path, expected, token=None, payload=None, idempotency_key=None):
         headers = {}
+        if idempotency_key is not None:
+            headers["Idempotency-Key"] = idempotency_key
         if token:
             headers["Authorization"] = f"Bearer {token}"
         data = None
@@ -104,10 +106,10 @@ class MicroservicesTests(unittest.TestCase):
             "events": ({"events", "processed_booking_confirmations", "booking_seat_reservations",
                         "booking_seat_result_outbox"},
                        ["InitialEvents", "AddProcessedBookingConfirmations", "AddBookingSeatReservations",
-                        "UseSnakeCaseForBookingSeatColumns"]),
+                        "UseSnakeCaseForBookingSeatColumns", "AddBookingCompletionResult"]),
             "bookings": ({"bookings", "booking_confirmation_outbox", "booking_seat_command_outbox"},
                          ["InitialBookings", "AddBookingConfirmationOutbox", "AddBookingSeatCommandOutbox",
-                          "UseSnakeCaseForBookingSeatCommandColumns"]),
+                          "UseSnakeCaseForBookingSeatCommandColumns", "AddBookingReconciliation"]),
         }
         for service, (tables, migrations) in expected.items():
             with self.subTest(service=service):
@@ -146,6 +148,70 @@ class MicroservicesTests(unittest.TestCase):
             "Events did not apply all ten accepted bookings",
         )
 
+    def test_concurrent_retries_with_same_key_create_one_booking(self):
+        admin, owner = self.login("Admin"), self.login("User")
+        first = self.create_event(admin, capacity=4)
+        other = self.create_event(admin, capacity=4)
+        key = uuid4().hex
+
+        def book(_):
+            return self.request("bookings", "POST", f"{first}/book", 202, owner, idempotency_key=key)["id"]
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            ids = set(pool.map(book, range(4)))
+        for booking_id in ids:
+            self.addCleanup(self.request, "bookings", "DELETE", f"/bookings/{booking_id}", 204, owner)
+        self.assertEqual(len(ids), 1)
+        self.request("bookings", "POST", f"{other}/book", 409, owner, idempotency_key=key)
+        self.wait_until(
+            lambda: self.request("events", "GET", first, 200)["availableSeats"] == 3,
+            "The idempotent request did not reserve exactly one seat",
+        )
+
+    def test_completed_event_frees_active_booking_limit(self):
+        admin, owner = self.login("Admin"), self.login("User")
+        historical = self.create_event(admin, capacity=10)
+        future = self.create_event(admin, capacity=2)
+        event_id = historical.rsplit("/", 1)[-1]
+
+        # В изолированной тестовой базе очищаем историю, чтобы тест можно было повторять.
+        self.addCleanup(
+            compose, "exec", "-T", "events-db", "psql", "-U", "postgres", "-d", "events",
+            "-v", "ON_ERROR_STOP=1", "-c",
+            f"UPDATE events SET available_seats = total_seats WHERE id = '{event_id}'; "
+            f"DELETE FROM booking_seat_reservations WHERE event_id = '{event_id}';",
+        )
+        self.addCleanup(
+            compose, "exec", "-T", "bookings-db", "psql", "-U", "postgres", "-d", "bookings",
+            "-v", "ON_ERROR_STOP=1", "-c", f"DELETE FROM bookings WHERE event_id = '{event_id}';",
+        )
+
+        ids = [self.request("bookings", "POST", f"{historical}/book", 202, owner)["id"] for _ in range(10)]
+
+        def all_have_status(status):
+            return all(self.request("bookings", "GET", f"/bookings/{i}", 200, owner)["status"] == status
+                       for i in ids)
+
+        self.wait_until(lambda: all_have_status("Confirmed"), "The ten historical bookings did not confirm")
+        self.request("bookings", "POST", f"{future}/book", 409, owner)
+        now = datetime.now(timezone.utc)
+        self.request("events", "PUT", historical, 204, admin, {
+            "title": "Завершённое событие",
+            "startAt": (now - timedelta(hours=2)).isoformat(),
+            "endAt": (now - timedelta(hours=1)).isoformat(),
+            "totalSeats": 10,
+        })
+
+        # Сдвигаем только время плановой сверки; решение о завершении принимает Events.
+        compose("exec", "-T", "bookings-db", "psql", "-U", "postgres", "-d", "bookings",
+                "-v", "ON_ERROR_STOP=1", "-c",
+                f"UPDATE bookings SET next_check_at = now() WHERE event_id = '{event_id}';")
+        self.wait_until(lambda: all_have_status("Completed"), "The completed event kept its bookings active")
+        self.assertEqual(self.request("events", "GET", historical, 200)["availableSeats"], 0)
+
+        accepted = self.request("bookings", "POST", f"{future}/book", 202, owner)["id"]
+        self.addCleanup(self.request, "bookings", "DELETE", f"/bookings/{accepted}", 204, owner)
+
     def test_swagger_advertises_bearer_jwt(self):
         for service in PORTS:
             with self.subTest(service=service):
@@ -160,9 +226,12 @@ class MicroservicesTests(unittest.TestCase):
                 schemas = spec["components"]["schemas"]
                 if service == "bookings":
                     self.assertCountEqual(schemas["BookingStatus"]["enum"],
-                                          ["Pending", "Confirmed", "Rejected", "Cancelled"])
+                                          ["Pending", "Confirmed", "Rejected", "Cancelled", "Completed"])
                     self.assertNotIn("userId", schemas["BookingResponse"]["properties"])
-                    self.assertTrue(spec["paths"]["/events/{id}/book"]["post"]["security"])
+                    booking = spec["paths"]["/events/{id}/book"]["post"]
+                    self.assertTrue(booking["security"])
+                    self.assertTrue(any(p["name"].lower() == "idempotency-key" and p["in"] == "header"
+                                        for p in booking["parameters"]))
                 elif service == "events":
                     self.assertNotIn("isDeleted", schemas["EventResponse"]["properties"])
                     self.assertTrue(spec["paths"]["/events"]["post"]["security"])

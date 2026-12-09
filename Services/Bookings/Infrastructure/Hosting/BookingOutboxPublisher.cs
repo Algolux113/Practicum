@@ -44,9 +44,12 @@ internal sealed class BookingOutboxPublisher(
                 .Take(DispatchBatchSize).ToListAsync(cancellationToken);
             foreach (var command in commands)
             {
-                BookingSeatCommand message = command.Cancel
-                    ? new ReleaseSeats(command.BookingId, command.EventId)
-                    : new ReserveSeats(command.BookingId, command.EventId);
+                BookingSeatCommand message = command switch
+                {
+                    { Cancel: true } => new ReleaseSeats(command.BookingId, command.EventId),
+                    { CheckCompletion: true } => new CheckBookingCompletion(command.BookingId, command.EventId),
+                    _ => new ReserveSeats(command.BookingId, command.EventId)
+                };
                 await publisher.PublishAsync(message, cancellationToken);
                 await context.PendingSeatCommands.Where(item => item.Id == command.Id)
                     .ExecuteDeleteAsync(cancellationToken);
