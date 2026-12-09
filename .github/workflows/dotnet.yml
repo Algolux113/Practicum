@@ -25,7 +25,7 @@ jobs:
           from pathlib import Path
           from xml.etree import ElementTree
 
-          reports = sorted(Path("TestResults").rglob("coverage.cobertura.xml"))
+          reports = sorted(Path("TestResults").rglob("*.cobertura.xml"))
           if len(reports) != 1:
               raise SystemExit(f"Expected one Cobertura report; found {len(reports)}")
           coverage = ElementTree.parse(reports[0]).getroot()
@@ -43,7 +43,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-coverage
-          path: TestResults/**/coverage.cobertura.xml
+          path: TestResults/**/*.cobertura.xml
           if-no-files-found: error
           retention-days: 7
       - name: Start the stack
