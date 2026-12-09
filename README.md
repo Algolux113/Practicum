@@ -14,7 +14,7 @@
 
 ## Архитектура и Swagger
 
-![Архитектура Practicum: Users, Bookings и Events, отдельные базы PostgreSQL, JWT и обмен через три топика Kafka](portfolio/architecture.png)
+![Users, Events и Bookings с отдельными базами PostgreSQL; обмен через Kafka в режиме KRaft](portfolio/architecture.png)
 
 [Users — регистрация и вход](portfolio/swagger-users.png) ·
 [Events — управление событиями](portfolio/swagger-events.png) ·
@@ -29,7 +29,23 @@
 
 ![Swagger Bookings: создание, просмотр и отмена брони](portfolio/swagger-bookings.png)
 
+![Swagger Bookings: POST /events/{id}/book, заголовок Idempotency-Key и ответы операции](portfolio/swagger-booking-create.png)
+
 </details>
+
+**Пример в Swagger:** в [Bookings](http://localhost:5103/swagger/) раскройте
+`POST /events/{id}/book`, нажмите **Try it out** и укажите UUID события
+и необязательный заголовок `Idempotency-Key` (например, `demo-booking-1`).
+Для выполнения запроса войдите через **Authorize** с JWT обычного пользователя.
+
+| Ответ | Что означает |
+| --- | --- |
+| `202 Accepted` | Запрос принят. Следите за статусом по `GET /bookings/{id}`; повтор с тем же ключом и событием возвращает ту же бронь. |
+| `401 Unauthorized` | Нет действительного JWT. Ответ содержит `ProblemDetails` и заголовок `WWW-Authenticate`. |
+| `409 Conflict` | Например, тот же пользователь применил ключ к другому событию. Ответ содержит `ProblemDetails`. |
+
+Полный сценарий с созданием тестового события описан в разделе
+[«Проверка бронирования через Swagger»](#проверка-бронирования-через-swagger).
 
 ## Спринт 9
 
