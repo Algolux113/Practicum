@@ -18,7 +18,34 @@ jobs:
       - name: Build the solution
         run: dotnet build Practicum.slnx --configuration Release
       - name: Run unit tests
-        run: dotnet test Tests/Unit/Practicum.UnitTests.csproj --configuration Release --no-build
+        run: dotnet test Tests/Unit/Practicum.UnitTests.csproj --configuration Release --no-build --collect "Code Coverage;Format=Cobertura" --results-directory TestResults
+      - name: Summarize unit test coverage
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          reports = sorted(Path("TestResults").rglob("coverage.cobertura.xml"))
+          if len(reports) != 1:
+              raise SystemExit(f"Expected one Cobertura report; found {len(reports)}")
+          coverage = ElementTree.parse(reports[0]).getroot()
+          covered = int(coverage.attrib["lines-covered"])
+          total = int(coverage.attrib["lines-valid"])
+          if not total:
+              raise SystemExit("The coverage report contains no executable lines")
+          summary = f"Unit test line coverage: {covered}/{total} ({covered / total:.1%})"
+          print(summary)
+          import os
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as file:
+              file.write(summary + "\n")
+          PYTHON
+      - name: Upload unit test coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-coverage
+          path: TestResults/**/coverage.cobertura.xml
+          if-no-files-found: error
+          retention-days: 7
       - name: Start the stack
         run: docker compose up --build -d --wait --wait-timeout 180
       - name: Run integration tests

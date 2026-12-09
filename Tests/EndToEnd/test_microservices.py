@@ -168,6 +168,50 @@ class MicroservicesTests(unittest.TestCase):
             "The idempotent request did not reserve exactly one seat",
         )
 
+    def test_completed_event_frees_active_booking_limit(self):
+        admin, owner = self.login("Admin"), self.login("User")
+        historical = self.create_event(admin, capacity=10)
+        future = self.create_event(admin, capacity=2)
+        event_id = historical.rsplit("/", 1)[-1]
+
+        # В изолированной тестовой базе очищаем историю, чтобы тест можно было повторять.
+        self.addCleanup(
+            compose, "exec", "-T", "events-db", "psql", "-U", "postgres", "-d", "events",
+            "-v", "ON_ERROR_STOP=1", "-c",
+            f"UPDATE events SET available_seats = total_seats WHERE id = '{event_id}'; "
+            f"DELETE FROM booking_seat_reservations WHERE event_id = '{event_id}';",
+        )
+        self.addCleanup(
+            compose, "exec", "-T", "bookings-db", "psql", "-U", "postgres", "-d", "bookings",
+            "-v", "ON_ERROR_STOP=1", "-c", f"DELETE FROM bookings WHERE event_id = '{event_id}';",
+        )
+
+        ids = [self.request("bookings", "POST", f"{historical}/book", 202, owner)["id"] for _ in range(10)]
+
+        def all_have_status(status):
+            return all(self.request("bookings", "GET", f"/bookings/{i}", 200, owner)["status"] == status
+                       for i in ids)
+
+        self.wait_until(lambda: all_have_status("Confirmed"), "The ten historical bookings did not confirm")
+        self.request("bookings", "POST", f"{future}/book", 409, owner)
+        now = datetime.now(timezone.utc)
+        self.request("events", "PUT", historical, 204, admin, {
+            "title": "Завершённое событие",
+            "startAt": (now - timedelta(hours=2)).isoformat(),
+            "endAt": (now - timedelta(hours=1)).isoformat(),
+            "totalSeats": 10,
+        })
+
+        # Сдвигаем только время плановой сверки; решение о завершении принимает Events.
+        compose("exec", "-T", "bookings-db", "psql", "-U", "postgres", "-d", "bookings",
+                "-v", "ON_ERROR_STOP=1", "-c",
+                f"UPDATE bookings SET next_check_at = now() WHERE event_id = '{event_id}';")
+        self.wait_until(lambda: all_have_status("Completed"), "The completed event kept its bookings active")
+        self.assertEqual(self.request("events", "GET", historical, 200)["availableSeats"], 0)
+
+        accepted = self.request("bookings", "POST", f"{future}/book", 202, owner)["id"]
+        self.addCleanup(self.request, "bookings", "DELETE", f"/bookings/{accepted}", 204, owner)
+
     def test_swagger_advertises_bearer_jwt(self):
         for service in PORTS:
             with self.subTest(service=service):
@@ -182,9 +226,12 @@ class MicroservicesTests(unittest.TestCase):
                 schemas = spec["components"]["schemas"]
                 if service == "bookings":
                     self.assertCountEqual(schemas["BookingStatus"]["enum"],
-                                          ["Pending", "Confirmed", "Rejected", "Cancelled"])
+                                          ["Pending", "Confirmed", "Rejected", "Cancelled", "Completed"])
                     self.assertNotIn("userId", schemas["BookingResponse"]["properties"])
-                    self.assertTrue(spec["paths"]["/events/{id}/book"]["post"]["security"])
+                    booking = spec["paths"]["/events/{id}/book"]["post"]
+                    self.assertTrue(booking["security"])
+                    self.assertTrue(any(p["name"].lower() == "idempotency-key" and p["in"] == "header"
+                                        for p in booking["parameters"]))
                 elif service == "events":
                     self.assertNotIn("isDeleted", schemas["EventResponse"]["properties"])
                     self.assertTrue(spec["paths"]["/events"]["post"]["security"])
