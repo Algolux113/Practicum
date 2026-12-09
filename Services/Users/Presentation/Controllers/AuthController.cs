@@ -11,7 +11,8 @@ namespace Practicum.Users.Presentation.Controllers;
 [ApiController]
 [AllowAnonymous]
 [Route("auth")]
-public sealed class AuthController(IUserService userService, IWebHostEnvironment environment) : ControllerBase
+public sealed class AuthController(
+    IUserService userService, IWebHostEnvironment environment, IConfiguration configuration) : ControllerBase
 {
     [HttpPost("register")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -20,7 +21,9 @@ public sealed class AuthController(IUserService userService, IWebHostEnvironment
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Register(RegistrationRequest request, CancellationToken cancellationToken)
     {
-        if (request.Role == UserRole.Admin && !environment.IsDevelopment())
+        if (request.Role == UserRole.Admin &&
+            (!environment.IsDevelopment() ||
+             !bool.TryParse(configuration["Users:AllowAdminRegistration"], out var allowAdmin) || !allowAdmin))
             throw new ForbiddenOperationException();
 
         await userService.RegisterAsync(request.Login, request.Password, request.Role, cancellationToken);

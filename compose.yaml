@@ -99,6 +99,7 @@ services:
     environment:
       <<: *api-environment
       ConnectionStrings__DefaultConnection: Host=users-db;Port=5432;Database=users;Username=postgres;Password=postgres
+      Users__AllowAdminRegistration: ${USERS_ALLOW_ADMIN_REGISTRATION:-false}
     depends_on:
       users-db:
         condition: service_healthy

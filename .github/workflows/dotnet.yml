@@ -47,6 +47,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Start the stack
+        env:
+          USERS_ALLOW_ADMIN_REGISTRATION: "true"
         run: docker compose up --build -d --wait --wait-timeout 180
       - name: Run integration tests
         env:
