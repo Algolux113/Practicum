@@ -18,4 +18,7 @@
     <ProjectReference Include="..\Application\Practicum.Events.Application.csproj" />
     <ProjectReference Include="..\Infrastructure\Practicum.Events.Infrastructure.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Shared\Presentation\AuthProblemDetailsExtensions.cs" Link="Middlewares\AuthProblemDetailsExtensions.cs" />
+  </ItemGroup>
 </Project>

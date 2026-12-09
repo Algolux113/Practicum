@@ -29,7 +29,10 @@ def compose(*args, stdin=None, timeout=30):
 
 
 class MicroservicesTests(unittest.TestCase):
-    def request(self, service, method, path, expected, token=None, payload=None, idempotency_key=None):
+    def request(
+        self, service, method, path, expected, token=None, payload=None, idempotency_key=None,
+        *, expect_auth_problem=False,
+    ):
         headers = {}
         if idempotency_key is not None:
             headers["Idempotency-Key"] = idempotency_key
@@ -55,7 +58,22 @@ class MicroservicesTests(unittest.TestCase):
             body = response.read()
             statuses = expected if isinstance(expected, tuple) else (expected,)
             self.assertIn(response.status, statuses, f"{method} {path}: {body!r}")
-            return json.loads(body) if response.headers.get_content_type().endswith("json") and body else None
+            media_type = response.headers.get_content_type()
+            if expect_auth_problem:
+                self.assertEqual(media_type, "application/problem+json")
+                problem = json.loads(body)
+                self.assertEqual(problem["status"], response.status)
+                self.assertEqual(problem["instance"], path)
+                section = {401: "15.5.2", 403: "15.5.4"}[response.status]
+                self.assertEqual(problem["type"], f"https://www.rfc-editor.org/rfc/rfc9110#section-{section}")
+                self.assertTrue(problem["title"])
+                self.assertTrue(problem["detail"])
+                if response.status == 401:
+                    self.assertEqual(response.headers.get_all("WWW-Authenticate"), ["Bearer"])
+                else:
+                    self.assertIsNone(response.headers.get("WWW-Authenticate"))
+                return problem
+            return json.loads(body) if media_type.endswith("json") and body else None
 
     def login(self, role):
         credentials = {"login": f"e2e-{uuid4().hex}", "password": uuid4().hex}
@@ -393,8 +411,8 @@ class MicroservicesTests(unittest.TestCase):
             "endAt": (now + timedelta(days=2)).isoformat(),
             "totalSeats": 3,
         }
-        self.request("events", "POST", "/events", 401, payload=event)
-        self.request("events", "POST", "/events", 403, owner, event)
+        self.request("events", "POST", "/events", 401, payload=event, expect_auth_problem=True)
+        self.request("events", "POST", "/events", 403, owner, event, expect_auth_problem=True)
         event_id = self.request("events", "POST", "/events", 201, admin, event)["id"]
         event_path = f"/events/{event_id}"
         self.addCleanup(self.delete_event_after_releases, event_path, admin)
@@ -402,12 +420,13 @@ class MicroservicesTests(unittest.TestCase):
         self.request("events", "DELETE", event_path, 403, owner)
         self.assertEqual(self.request("events", "GET", event_path, 200)["availableSeats"], 3)
 
-        self.request("bookings", "POST", f"{event_path}/book", 401)
+        self.request("bookings", "POST", f"{event_path}/book", 401, expect_auth_problem=True)
         booking = self.request("bookings", "POST", f"{event_path}/book", 202, owner)
         self.assertEqual(booking["status"], "Pending")
         booking_path = f"/bookings/{booking['id']}"
         self.addCleanup(self.request, "bookings", "DELETE", booking_path, 204, owner)
-        self.request("bookings", "GET", booking_path, 403, other)
+        problem = self.request("bookings", "GET", booking_path, 403, other, expect_auth_problem=True)
+        self.assertEqual(problem["detail"], "Недостаточно прав для выполнения операции.")
         self.request("bookings", "DELETE", booking_path, 401)
 
         def confirmed_booking():

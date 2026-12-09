@@ -3,6 +3,7 @@ using Practicum.Bookings.Infrastructure;
 using Practicum.Bookings.Infrastructure.Messaging;
 using Practicum.Bookings.Infrastructure.Security;
 using Practicum.Bookings.Presentation.Middlewares;
+using Practicum.Shared.Presentation;
 
 namespace Practicum.Bookings.Presentation;
 
@@ -37,6 +38,7 @@ public partial class Program
         }
 
         app.UseHttpsRedirection();
+        app.UseAuthProblemDetails();
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();
