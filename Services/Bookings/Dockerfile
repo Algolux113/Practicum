@@ -2,6 +2,7 @@ FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY global.json ./
 COPY Contracts/ Contracts/
+COPY Services/Shared/Presentation/ Services/Shared/Presentation/
 COPY Services/Bookings/ Services/Bookings/
 RUN dotnet publish Services/Bookings/Presentation/Practicum.Bookings.Presentation.csproj \
     --configuration Release --output /app /p:UseAppHost=false

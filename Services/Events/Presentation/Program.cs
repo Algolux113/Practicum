@@ -3,6 +3,7 @@ using Practicum.Events.Infrastructure;
 using Practicum.Events.Infrastructure.Messaging;
 using Practicum.Events.Infrastructure.Security;
 using Practicum.Events.Presentation.Middlewares;
+using Practicum.Shared.Presentation;
 
 namespace Practicum.Events.Presentation;
 
@@ -37,6 +38,7 @@ public partial class Program
         }
 
         app.UseHttpsRedirection();
+        app.UseAuthProblemDetails();
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();
