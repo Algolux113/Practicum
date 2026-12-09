@@ -1,7 +1,12 @@
-# Practicum
-Микросервисное приложение для управления событиями и бронирования мест на
-ASP.NET Core и .NET 11. У каждого сервиса своя база PostgreSQL, а Bookings и
-Events согласуют резервирование и отмену через Apache Kafka.
+# Event & Booking API
+
+Учебный проект на C# и .NET 11: три сервиса для пользователей, событий и бронирований. У каждого сервиса своя база PostgreSQL.
+
+## Что посмотреть в первую очередь
+
+Бронирование создаётся в статусе `Pending`. Сервис Events резервирует место, а Bookings подтверждает бронь только после получения результата через Kafka. Transactional Outbox сохраняет изменение состояния и исходящее сообщение в одной транзакции. При отмене место возвращается один раз, даже если команда доставлена повторно.
+
+Этот сценарий можно пройти в Swagger или проверить сквозными тестами. Ниже описаны запуск через Docker Compose и детали обмена сообщениями.
 
 [![Microservices CI](https://github.com/Algolux113/Practicum/actions/workflows/dotnet.yml/badge.svg?branch=main)](https://github.com/Algolux113/Practicum/actions/workflows/dotnet.yml)
 
