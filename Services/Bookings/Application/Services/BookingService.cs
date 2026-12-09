@@ -20,11 +20,18 @@ public class BookingService(
         return booking;
     }
 
-    public Task<Booking> CreateBookingAsync(Guid eventId, Guid userId, CancellationToken cancellationToken = default) =>
+    public Task<Booking> CreateBookingAsync(Guid eventId, Guid userId, CancellationToken cancellationToken = default, string? idempotencyKey = null) =>
         unitOfWork.ExecuteAsync(async () =>
         {
-            var booking = Booking.Create(eventId, userId);
+            var booking = Booking.Create(eventId, userId, idempotencyKey);
+            booking.ScheduleCheck(booking.CreatedAt.AddSeconds(30));
             await bookingRepository.LockActiveBookingsAsync(userId, cancellationToken);
+            if (idempotencyKey is not null && await bookingRepository.FindByIdempotencyKeyAsync(userId, idempotencyKey, cancellationToken) is { } existing)
+            {
+                if (existing.EventId != eventId)
+                    throw new IdempotencyConflictException();
+                return existing;
+            }
             if (await bookingRepository.CountActiveAsync(userId, cancellationToken) >= ActiveBookingLimit)
                 throw new ActiveBookingLimitExceededException(ActiveBookingLimit);
 
@@ -51,7 +58,17 @@ public class BookingService(
         unitOfWork.ExecuteAsync(async () =>
         {
             var booking = await bookingRepository.GetForUpdateAsync(result.BookingId, cancellationToken);
-            if (booking is null || booking.EventId != result.EventId || booking.Status != BookingStatus.Pending)
+            if (booking is null || booking.EventId != result.EventId)
+                return false;
+
+            if (result.Completed)
+            {
+                if (booking.Status != BookingStatus.Confirmed)
+                    return false;
+                booking.Complete();
+                return true;
+            }
+            if (booking.Status != BookingStatus.Pending)
                 return false;
 
             if (!result.Reserved)
@@ -59,6 +76,7 @@ public class BookingService(
             else
             {
                 booking.Confirm();
+                booking.ScheduleCheck(DateTime.UtcNow.AddSeconds(30));
                 confirmationOutbox.Add(new BookingConfirmed(
                     booking.Id, booking.EventId, booking.UserId, SeatCount: 1,
                     ConfirmedAt: new DateTimeOffset(booking.ProcessedAt!.Value)));

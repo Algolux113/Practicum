@@ -29,8 +29,10 @@ def compose(*args, stdin=None, timeout=30):
 
 
 class MicroservicesTests(unittest.TestCase):
-    def request(self, service, method, path, expected, token=None, payload=None):
+    def request(self, service, method, path, expected, token=None, payload=None, idempotency_key=None):
         headers = {}
+        if idempotency_key is not None:
+            headers["Idempotency-Key"] = idempotency_key
         if token:
             headers["Authorization"] = f"Bearer {token}"
         data = None
@@ -104,10 +106,10 @@ class MicroservicesTests(unittest.TestCase):
             "events": ({"events", "processed_booking_confirmations", "booking_seat_reservations",
                         "booking_seat_result_outbox"},
                        ["InitialEvents", "AddProcessedBookingConfirmations", "AddBookingSeatReservations",
-                        "UseSnakeCaseForBookingSeatColumns"]),
+                        "UseSnakeCaseForBookingSeatColumns", "AddBookingCompletionResult"]),
             "bookings": ({"bookings", "booking_confirmation_outbox", "booking_seat_command_outbox"},
                          ["InitialBookings", "AddBookingConfirmationOutbox", "AddBookingSeatCommandOutbox",
-                          "UseSnakeCaseForBookingSeatCommandColumns"]),
+                          "UseSnakeCaseForBookingSeatCommandColumns", "AddBookingReconciliation"]),
         }
         for service, (tables, migrations) in expected.items():
             with self.subTest(service=service):
@@ -144,6 +146,26 @@ class MicroservicesTests(unittest.TestCase):
         self.wait_until(
             lambda: self.request("events", "GET", event_path, 200)["availableSeats"] == 10,
             "Events did not apply all ten accepted bookings",
+        )
+
+    def test_concurrent_retries_with_same_key_create_one_booking(self):
+        admin, owner = self.login("Admin"), self.login("User")
+        first = self.create_event(admin, capacity=4)
+        other = self.create_event(admin, capacity=4)
+        key = uuid4().hex
+
+        def book(_):
+            return self.request("bookings", "POST", f"{first}/book", 202, owner, idempotency_key=key)["id"]
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            ids = set(pool.map(book, range(4)))
+        for booking_id in ids:
+            self.addCleanup(self.request, "bookings", "DELETE", f"/bookings/{booking_id}", 204, owner)
+        self.assertEqual(len(ids), 1)
+        self.request("bookings", "POST", f"{other}/book", 409, owner, idempotency_key=key)
+        self.wait_until(
+            lambda: self.request("events", "GET", first, 200)["availableSeats"] == 3,
+            "The idempotent request did not reserve exactly one seat",
         )
 
     def test_swagger_advertises_bearer_jwt(self):

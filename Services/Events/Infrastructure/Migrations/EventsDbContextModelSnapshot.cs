@@ -107,6 +107,12 @@ partial class EventsDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("booking_id");
 
+                b.Property<bool>("Completed")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false)
+                    .HasColumnName("completed");
+
                 b.Property<Guid>("EventId")
                     .HasColumnType("uuid")
                     .HasColumnName("event_id");

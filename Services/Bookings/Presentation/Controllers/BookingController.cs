@@ -34,11 +34,11 @@ public class BookingController(IBookingService bookingService) : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> Book(Guid id)
+    public async Task<IActionResult> Book(Guid id, [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey = null)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
-        var booking = await _bookingService.CreateBookingAsync(id, userId, HttpContext.RequestAborted);
+        var booking = await _bookingService.CreateBookingAsync(id, userId, HttpContext.RequestAborted, idempotencyKey);
 
         return Accepted($"/bookings/{booking.Id}", BookingResponse.From(booking));
     }

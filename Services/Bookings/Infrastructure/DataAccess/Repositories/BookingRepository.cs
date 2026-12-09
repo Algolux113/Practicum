@@ -28,6 +28,10 @@ public class BookingRepository(BookingsDbContext context) : IBookingRepository
         _context.Database.ExecuteSqlAsync(
             $"SELECT pg_advisory_xact_lock(hashtextextended({userId}::text, 0))", cancellationToken);
 
+    public Task<Booking?> FindByIdempotencyKeyAsync(Guid userId, string key, CancellationToken cancellationToken) =>
+        _context.Bookings.AsNoTracking().SingleOrDefaultAsync(
+            b => b.UserId == userId && b.IdempotencyKey == key, cancellationToken);
+
     public Task<int> CountActiveAsync(Guid userId, CancellationToken cancellationToken = default) =>
         _context.Bookings.CountAsync(b => b.UserId == userId &&
             (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed), cancellationToken);

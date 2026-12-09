@@ -107,6 +107,9 @@ internal sealed class BookingMessageSubscriber(
                     case ReserveSeats reserve:
                         await handler.HandleAsync(reserve, cancellationToken);
                         break;
+                    case CheckBookingCompletion check:
+                        await handler.HandleAsync(check, cancellationToken);
+                        break;
                     case ReleaseSeats release:
                         await handler.HandleAsync(release, cancellationToken);
                         break;

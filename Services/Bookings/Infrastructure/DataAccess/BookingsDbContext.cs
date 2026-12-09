@@ -43,6 +43,7 @@ public class BookingsDbContext(DbContextOptions<BookingsDbContext> options) : Db
             builder.Property(item => item.BookingId).HasColumnName("booking_id");
             builder.Property(item => item.EventId).HasColumnName("event_id");
             builder.Property(item => item.Cancel).HasColumnName("cancel");
+            builder.Property(item => item.CheckCompletion).HasColumnName("check_completion").HasDefaultValue(false);
             builder.Property(item => item.CreatedAt).HasColumnName("created_at");
             builder.HasIndex(item => new { item.CreatedAt, item.Id });
         });

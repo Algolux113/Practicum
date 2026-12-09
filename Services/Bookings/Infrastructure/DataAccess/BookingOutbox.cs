@@ -12,7 +12,7 @@ internal sealed class BookingOutbox(BookingsDbContext context) : IBookingOutbox
 
     public void Add(BookingSeatCommand command) =>
         context.PendingSeatCommands.Add(new PendingSeatCommand(
-            Guid.NewGuid(), command.BookingId, command.EventId, command is ReleaseSeats, DateTime.UtcNow));
+            Guid.NewGuid(), command.BookingId, command.EventId, command is ReleaseSeats, DateTime.UtcNow, command is CheckBookingCompletion));
 }
 
-internal sealed record PendingSeatCommand(Guid Id, Guid BookingId, Guid EventId, bool Cancel, DateTime CreatedAt);
+internal sealed record PendingSeatCommand(Guid Id, Guid BookingId, Guid EventId, bool Cancel, DateTime CreatedAt, bool CheckCompletion);

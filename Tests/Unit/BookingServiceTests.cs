@@ -138,6 +138,33 @@ public sealed class BookingServiceTests
         _outbox.VerifyNoOtherCalls();
     }
 
+    [Fact]
+    public async Task Create_ReusesKeyForSameEventEvenAtLimit()
+    {
+        _repository.Setup(repo => repo.FindByIdempotencyKeyAsync(_booking.UserId, "retry", default))
+            .ReturnsAsync(_booking);
+        var saved = await _service.CreateBookingAsync(_booking.EventId, _booking.UserId, idempotencyKey: "retry");
+        Assert.Same(_booking, saved);
+        await Assert.ThrowsAsync<IdempotencyConflictException>(() =>
+            _service.CreateBookingAsync(Guid.NewGuid(), _booking.UserId, idempotencyKey: "retry"));
+        _repository.Verify(repo => repo.CountActiveAsync(_booking.UserId, default), Times.Never);
+        _outbox.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Completion_OnlyTransitionsConfirmedAndDoesNotReleaseSeats()
+    {
+        var result = new BookingSeatResult(_booking.Id, _booking.EventId, Reserved: true, Completed: true);
+        await _service.ApplySeatResultAsync(result, default);
+        Assert.Equal(BookingStatus.Pending, _booking.Status);
+
+        _booking.Confirm();
+        await _service.ApplySeatResultAsync(result, default);
+        await _service.ApplySeatResultAsync(result, default);
+        Assert.Equal(BookingStatus.Completed, _booking.Status);
+        _outbox.VerifyNoOtherCalls();
+    }
+
     private Task ApplyResult(bool reserved) =>
         _service.ApplySeatResultAsync(new BookingSeatResult(_booking.Id, _booking.EventId, reserved), default);
 

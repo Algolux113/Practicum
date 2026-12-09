@@ -37,7 +37,7 @@ internal sealed class BookingSeatResultPublisher(
                         .Take(100).ToListAsync(stoppingToken);
                     foreach (var item in pending)
                     {
-                        var result = new BookingSeatResult(item.BookingId, item.EventId, item.Reserved);
+                        var result = new BookingSeatResult(item.BookingId, item.EventId, item.Reserved, item.Completed);
                         await producer.ProduceAsync(KafkaTopics.BookingSeatResults, new Message<string, string>
                         {
                             Key = item.EventId.ToString("D"),
