@@ -128,6 +128,12 @@ Swagger доступен на портах 5101 (Users), 5102 (Events) и 5103 (
 
 ### Проверка бронирования через Swagger
 
+По умолчанию регистрация администратора отключена, даже в `Development`.
+Для ручной проверки **только в изолированном локальном стенде** временно
+задайте `USERS_ALLOW_ADMIN_REGISTRATION=true` перед запуском Docker Compose.
+После создания тестового администратора снимите переменную и пересоздайте Users.
+Вне `Development` регистрация администратора запрещена при любом значении флага.
+
 1. В Users зарегистрируйте две тестовые учётные записи через
    `POST /auth/register` с ролями `Admin` и `User`. Для каждой вызовите
    `POST /auth/login` и сохраните полученный JWT.
@@ -166,14 +172,19 @@ dotnet run --project Services/Bookings/Presentation -- --environment Development
 ```powershell
 dotnet build
 dotnet test Tests/Unit/Practicum.UnitTests.csproj
+$env:USERS_ALLOW_ADMIN_REGISTRATION = 'true'
 docker compose up --build -d --wait
 python Tests/EndToEnd/test_microservices.py
+Remove-Item Env:USERS_ALLOW_ADMIN_REGISTRATION
+docker compose up -d --force-recreate users
 ```
 
 Набор .NET проверяет правила домена, `BookingService`, обработчики команд Kafka,
 фильтрацию, пагинацию и валидацию Events, регистрацию, JWT и формат ошибок. Тесты
 EF Core с InMemory проверяют сценарии приложения и повтор транзакционной операции
-при конфликте. Для запуска набора .NET достаточно SDK.
+при конфликте. Для запуска набора .NET достаточно SDK. Для сквозного прогона
+используйте отдельный тестовый стек, как в примере выше. В CI флаг временно
+включается только на шаге запуска этого стека.
 CI сохраняет отчёт о покрытии юнит-тестов в артефакт `unit-test-coverage`.
 Сквозные тесты в этот процент не входят. Локально отчёт можно собрать командой
 `dotnet test Tests/Unit/Practicum.UnitTests.csproj --collect "Code Coverage;Format=Cobertura"`.
