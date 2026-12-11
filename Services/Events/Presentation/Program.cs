@@ -21,6 +21,8 @@ public partial class Program
         builder.Services.Configure<RedisOptions>(builder.Configuration.GetSection(RedisOptions.SectionName));
         builder.Services.AddSingleton(provider => new EventCardCacheOptions(TimeSpan.FromSeconds(
             provider.GetRequiredService<IOptions<RedisOptions>>().Value.EventTtlSeconds)));
+        builder.Services.AddSingleton(provider => new TopEventsCacheOptions(TimeSpan.FromSeconds(
+            provider.GetRequiredService<IOptions<RedisOptions>>().Value.TopEventsTtlSeconds)));
         builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("DefaultConnection"));
         builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
         builder.Services.Configure<KafkaOptions>(builder.Configuration.GetSection(KafkaOptions.SectionName));

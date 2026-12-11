@@ -10,6 +10,7 @@ public static class DependencyInjection
     {
         services.AddScoped<IEventService, EventService>();
         services.AddScoped<EventCardQuery>();
+        services.AddScoped<TopEventsQuery>();
         services.AddScoped<BookingConfirmationHandler>();
         services.AddScoped<BookingSeatHandler>();
         return services;

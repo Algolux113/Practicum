@@ -28,6 +28,12 @@ public class EventController(IEventService eventService) : ControllerBase
             result.TotalCount, result.Page, result.PageSize);
     }
 
+    [HttpGet("top")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(EventResponse[]), StatusCodes.Status200OK)]
+    public async Task<ActionResult<EventResponse[]>> GetTop([FromServices] TopEventsQuery query) =>
+        await query.GetAsync(HttpContext.RequestAborted);
+
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(EventResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
