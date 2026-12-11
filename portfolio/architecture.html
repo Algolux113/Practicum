@@ -5,7 +5,7 @@
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; background: #0c1526; color: #edf4ff; font-family: "Segoe UI", sans-serif; }
-  main { width: 1600px; height: 880px; padding: 54px 70px; background: radial-gradient(ellipse at 84% 0%, #1c2d4a, #0c1526 63%); }
+  main { width: 1600px; height: 1060px; padding: 54px 70px; background: radial-gradient(ellipse at 84% 0%, #1c2d4a, #0c1526 63%); }
   header { display: flex; justify-content: space-between; align-items: center; }
   h1 { margin: 0; font-size: 66px; letter-spacing: -2px; line-height: 1; }
   header p { margin: 14px 0 0; font-size: 25px; color: #a6b8d2; }
@@ -21,8 +21,10 @@
   article p { margin: 9px 0 17px; font-size: 17px; color: #c4d3e8; }
   .db { font: 17px Consolas, monospace; padding: 10px 12px; border-radius: 8px; background: #0d192c; }
   .db strong { color: var(--accent); }
-  .kafka { margin-top: 24px; padding: 19px 23px 20px; border: 1px solid #365475; border-radius: 15px; background: #13223a; }
-  .kafka h2 { font-size: 25px; margin-bottom: 13px; }
+  .cache, .kafka { margin-top: 24px; padding: 19px 23px 20px; border: 1px solid #365475; border-radius: 15px; background: #13223a; }
+  .cache h2, .kafka h2 { font-size: 25px; margin-bottom: 13px; }
+  .cache p { margin: 7px 0 0; color: #c4d3e8; font-size: 17px; }
+  .cache h2 { color: #8abdff; }
   .key { float: right; font: 16px Consolas, monospace; color: #b4c7e3; margin-top: 7px; }
   .row { display: grid; grid-template-columns: 130px 25px 290px 25px 125px 1fr; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #263d5b; font-size: 17px; }
   code { font: 16px Consolas, monospace; color: #d6e7ff; }
@@ -44,7 +46,14 @@
   <section class="services" aria-label="Микросервисы">
     <article><span class="port">:5101</span><h2>Users</h2><p>Регистрация, вход и выдача JWT</p><div class="db">PostgreSQL &nbsp;<strong>users</strong></div></article>
     <article><span class="port">:5103</span><h2>Bookings</h2><p>Создание, подтверждение и отмена броней</p><div class="db">PostgreSQL &nbsp;<strong>bookings</strong> · outbox</div></article>
-    <article><span class="port">:5102</span><h2>Events</h2><p>CRUD событий и резервирование мест</p><div class="db">PostgreSQL &nbsp;<strong>events</strong> · резервы и outbox</div></article>
+    <article><span class="port">:5102</span><h2>Events</h2><p>CRUD событий и резервирование мест</p><div class="db">PostgreSQL &nbsp;<strong>events</strong> · основное хранилище</div></article>
+  </section>
+
+  <section class="cache" aria-label="Кэш чтения Events">
+    <span class="key">event:{id} · 300 с &nbsp; | &nbsp; events:top10 · 60 с</span>
+    <h2>Events <span class="arrow">→</span> Redis</h2>
+    <p>Cache-Aside для карточки и топ-10. При промахе или ожидаемом сбое Redis Events читает из PostgreSQL.</p>
+    <p>HTTP и Kafka → фиксация PostgreSQL → удаление карточки из Redis. Топ-10 обновляется по TTL.</p>
   </section>
 
   <section class="kafka" aria-label="Топики Kafka">
@@ -54,7 +63,7 @@
     <div class="row"><strong class="bookings">Bookings</strong><span class="arrow">→</span><code>booking-confirmed</code><span class="arrow">→</span><strong class="events">Events</strong><span><code>BookingConfirmed</code></span></div>
   </section>
   <section class="flow" aria-label="Обработка бронирования">
-    <div><strong>Бронирование места</strong>Events сохраняет резерв и результат одной транзакцией.</div>
+    <div><strong>Бронирование места</strong>Events решает по PostgreSQL. Резерв и запись Transactional Outbox сохраняются одной транзакцией.</div>
     <div><strong>Подтверждение</strong>Bookings назначает Confirmed после успешного резерва.</div>
     <div><strong>Отмена</strong>Events возвращает место один раз по BookingId.</div>
     <div><strong>Сверка броней</strong>Pending: повтор результата без повторного резерва. Confirmed → Completed после окончания события.</div>
