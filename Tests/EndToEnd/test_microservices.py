@@ -296,6 +296,100 @@ class MicroservicesTests(unittest.TestCase):
         error = self.request("events", "GET", "/events?page=0", 400)
         self.assertEqual(error["status"], 400)
 
+    @staticmethod
+    def event_cache(event_path, command):
+        event_id = event_path.rsplit("/", 1)[-1]
+        return compose("exec", "-T", "redis", "redis-cli", "--raw", command, f"event:{event_id}")
+
+    def update_card_title(self, event_path, admin, card, title):
+        data = {field: card[field] for field in ("description", "startAt", "endAt", "totalSeats")}
+        self.request("events", "PUT", event_path, 204, admin, {**data, "title": title})
+
+    def test_event_card_cache_is_invalidated_by_crud(self):
+        admin = self.login("Admin")
+        event_path = self.create_event(admin, capacity=4)
+        self.assertEqual(self.event_cache(event_path, "EXISTS"), "0")
+        original = self.request("events", "GET", event_path, 200)
+        self.assertEqual(json.loads(self.event_cache(event_path, "GET")), original)
+
+        top = self.request("events", "GET", "/events/top", 200)
+        self.update_card_title(event_path, admin, original, "E2E updated card")
+        self.assertEqual(self.event_cache(event_path, "EXISTS"), "0")
+        self.assertEqual(json.loads(compose("exec", "-T", "redis", "redis-cli", "--raw", "GET", "events:top10")), top)
+        current = self.request("events", "GET", event_path, 200)
+        self.assertEqual(current["title"], "E2E updated card")
+        self.assertEqual(json.loads(self.event_cache(event_path, "GET")), current)
+
+        self.request("events", "DELETE", event_path, 204, admin)
+        self.assertEqual(self.event_cache(event_path, "EXISTS"), "0")
+        problem = self.request("events", "GET", event_path, 404)
+        self.assertEqual((problem["status"], problem["instance"]), (404, event_path))
+        self.assertEqual(problem["title"], "Resource not found")
+        self.assertEqual(self.event_cache(event_path, "EXISTS"), "0")
+
+    def test_event_card_cache_is_invalidated_by_reservation_replay_and_release(self):
+        event_path = self.create_event(self.login("Admin"), capacity=4)
+        owner = self.login("User")
+        self.assertEqual(self.request("events", "GET", event_path, 200)["availableSeats"], 4)
+        self.assertEqual(self.event_cache(event_path, "EXISTS"), "1")
+        booking = self.request("bookings", "POST", f"{event_path}/book", 202, owner)
+        booking_path = f"/bookings/{booking['id']}"
+        self.addCleanup(self.request, "bookings", "DELETE", booking_path, 204, owner)
+        self.wait_until(
+            lambda: self.request("bookings", "GET", booking_path, 200, owner)["status"] == "Confirmed",
+            "Booking was not confirmed",
+        )
+        self.wait_until(lambda: self.event_cache(event_path, "EXISTS") == "0",
+                        "Reservation did not invalidate the cached card")
+        self.assertEqual(self.request("events", "GET", event_path, 200)["availableSeats"], 3)
+        self.assertEqual(self.event_cache(event_path, "EXISTS"), "1")
+
+        event_id = event_path.rsplit("/", 1)[-1]
+        # Повтор той же команды в совместимом формате Kafka из старых версий.
+        duplicate = {"bookingId": booking["id"], "eventId": event_id, "cancel": False}
+        compose("exec", "-T", "kafka", "kafka-console-producer", "--bootstrap-server", "kafka:29092",
+                "--topic", "booking-seat-commands", "--property", "parse.key=true", "--property", "key.separator=|",
+                stdin=f"{event_id}|{json.dumps(duplicate)}\n")
+        self.wait_until(lambda: self.event_cache(event_path, "EXISTS") == "0",
+                        "A replayed reservation did not retry invalidation")
+        self.assertEqual(self.request("events", "GET", event_path, 200)["availableSeats"], 3)
+        self.assertEqual(self.event_cache(event_path, "EXISTS"), "1")
+
+        self.request("bookings", "DELETE", booking_path, 204, owner)
+        self.wait_until(lambda: self.event_cache(event_path, "EXISTS") == "0",
+                        "Release did not invalidate the cached card")
+        self.assertEqual(self.request("events", "GET", event_path, 200)["availableSeats"], 4)
+
+    @unittest.skipUnless(os.environ.get("TEST_REDIS_INVALIDATION") == "1", "requires an isolated Compose stack")
+    def test_event_update_survives_redis_outage_and_failed_invalidation(self):
+        admin = self.login("Admin")
+        event_path = self.create_event(admin, capacity=4)
+        card = self.request("events", "GET", event_path, 200)
+        self.assertEqual(json.loads(self.event_cache(event_path, "GET")), card)
+        self.assertEqual(compose("exec", "-T", "redis", "redis-cli", "--raw", "SAVE"), "OK")
+        title = "E2E updated during Redis outage"
+        try:
+            compose("stop", "redis")
+            self.update_card_title(event_path, admin, card, title)
+            event_id = card["id"]
+            self.assertEqual(compose(
+                "exec", "-T", "events-db", "psql", "-U", "postgres", "-d", "events", "-Atc",
+                f"SELECT title FROM events WHERE id = '{event_id}'",
+            ), title)
+            self.assertEqual(self.request("events", "GET", event_path, 200)["title"], title)
+        finally:
+            compose("start", "--wait", "--wait-timeout", "45", "redis", timeout=60)
+
+        self.assertEqual(json.loads(self.event_cache(event_path, "GET"))["title"], card["title"])
+        remaining = int(self.event_cache(event_path, "PTTL"))
+        self.assertGreater(remaining, 0)
+        self.assertLessEqual(remaining, 300_000)
+        self.wait_until(
+            lambda: self.request("events", "GET", event_path, 200)["title"] == card["title"],
+            "Events did not reconnect to Redis and serve the preserved cached card",
+        )
+        print(f"Redis outage: old card survived restart with {remaining / 1000:.1f}s TTL remaining", flush=True)
+
     @unittest.skipUnless(os.environ.get("TEST_KAFKA_OUTAGE") == "1", "requires an isolated Compose stack")
     def test_reservation_request_is_saved_while_kafka_is_offline(self):
         admin = self.login("Admin")

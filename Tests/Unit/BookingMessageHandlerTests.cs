@@ -1,5 +1,6 @@
 using Moq;
 using Practicum.Contracts;
+using Practicum.Events.Application.Cache;
 using Practicum.Events.Application.Interfaces;
 using Practicum.Events.Application.Services;
 using Practicum.Events.Domain.Models;
@@ -11,6 +12,8 @@ public sealed class BookingMessageHandlerTests
     private readonly Mock<IEventRepository> _events = new();
     private readonly Mock<IBookingSeatStore> _store = new();
     private readonly Mock<IBookingConfirmationInbox> _inbox = new();
+    private readonly Mock<ICacheService> _cache = new(MockBehavior.Strict);
+    private readonly ObservedUnitOfWork _unitOfWork = new();
     private readonly List<BookingSeatResult> _results = [];
     private readonly Dictionary<Guid, BookingSeatReservation> _reservations = [];
     private readonly HashSet<Guid> _confirmed = [];
@@ -37,9 +40,12 @@ public sealed class BookingMessageHandlerTests
         _inbox.Setup(inbox => inbox.ContainsAsync(It.IsAny<Guid>(), default))
             .ReturnsAsync((Guid id, CancellationToken _) => _confirmed.Contains(id));
         _inbox.Setup(inbox => inbox.Add(It.IsAny<Guid>())).Callback<Guid>(id => _confirmed.Add(id));
-        _seatHandler = new BookingSeatHandler(_events.Object, _store.Object, new ImmediateUnitOfWork());
+        _cache.Setup(cache => cache.RemoveAsync(CacheKeys.Event(_event.Id), CancellationToken.None))
+            .Returns(Task.CompletedTask);
+        var invalidator = new EventCardCacheInvalidator(_cache.Object);
+        _seatHandler = new BookingSeatHandler(_events.Object, _store.Object, _unitOfWork, invalidator);
         _confirmationHandler = new BookingConfirmationHandler(
-            _events.Object, _inbox.Object, _store.Object, new ImmediateUnitOfWork());
+            _events.Object, _inbox.Object, _store.Object, _unitOfWork, invalidator);
     }
 
     [Fact]
@@ -55,6 +61,7 @@ public sealed class BookingMessageHandlerTests
         Assert.Empty(_results);
         Assert.Equal(4, _event.AvailableSeats);
         _events.VerifyNoOtherCalls();
+        _cache.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -64,12 +71,14 @@ public sealed class BookingMessageHandlerTests
         await Command(cancel: false);
         Assert.Equal(new BookingSeatResult(_bookingId, _event.Id, true), Assert.Single(_results));
         Assert.Equal(3, _event.AvailableSeats);
+        VerifyInvalidations(2);
 
         await Command(cancel: true);
         Assert.Equal(4, _event.AvailableSeats);
         Assert.True(_event.TryReserveSeats());
         await Command(cancel: true);
         Assert.Equal(3, _event.AvailableSeats);
+        VerifyInvalidations(4);
     }
 
     [Fact]
@@ -82,6 +91,7 @@ public sealed class BookingMessageHandlerTests
 
         Assert.Equal(new BookingSeatResult(_bookingId, _event.Id, true), Assert.Single(_results));
         Assert.Equal(3, _event.AvailableSeats);
+        VerifyInvalidations(2);
     }
 
     [Fact]
@@ -99,6 +109,7 @@ public sealed class BookingMessageHandlerTests
 
         Assert.True(Assert.Single(_results).Completed);
         Assert.Equal(4, _event.AvailableSeats);
+        _cache.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -154,6 +165,7 @@ public sealed class BookingMessageHandlerTests
         Assert.Equal(new BookingSeatResult(_bookingId, eventId, false), Assert.Single(_results));
         Assert.Equal(0, _reservations[_bookingId].ReservedSeats);
         Assert.Equal(before, _event.AvailableSeats);
+        _cache.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -164,6 +176,7 @@ public sealed class BookingMessageHandlerTests
         Assert.Equal(BookingConfirmationResult.AlreadyProcessed, await Confirm(3));
         Assert.Contains(_bookingId, _confirmed);
         Assert.Equal(3, _event.AvailableSeats);
+        VerifyInvalidations(1);
     }
 
     [Fact]
@@ -173,6 +186,7 @@ public sealed class BookingMessageHandlerTests
         Assert.Equal(BookingConfirmationResult.AlreadyProcessed, await Confirm(3));
         Assert.Equal(3, _reservations[_bookingId].ReservedSeats);
         Assert.Equal(1, _event.AvailableSeats);
+        VerifyInvalidations(2);
 
         await Command(cancel: true);
         Assert.Equal(4, _event.AvailableSeats);
@@ -191,6 +205,59 @@ public sealed class BookingMessageHandlerTests
         Assert.Equal(BookingConfirmationResult.AlreadyProcessed, await Confirm(5));
         Assert.Empty(_reservations);
         Assert.Equal(4, _event.AvailableSeats);
+        _cache.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task SeatCommand_InvalidatesOnlyWhenUnitOfWorkSucceeds(bool reserve, bool rollback)
+    {
+        if (!reserve)
+        {
+            Assert.True(_event.TryReserveSeats());
+            _reservations.Add(_bookingId, new BookingSeatReservation(_bookingId, _event.Id, 1));
+        }
+
+        _unitOfWork.BeforeCommit = () =>
+        {
+            _cache.VerifyNoOtherCalls();
+            if (rollback)
+                throw new InvalidOperationException("Сохранение не выполнено.");
+        };
+
+        if (rollback)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => Command(cancel: !reserve));
+            _cache.VerifyNoOtherCalls();
+        }
+        else
+        {
+            await Command(cancel: !reserve);
+            VerifyInvalidations(1);
+        }
+    }
+
+    [Fact]
+    public async Task SuccessfulReservation_WhenStoppingAfterCommit_AttemptsInvalidation()
+    {
+        using var stopping = new CancellationTokenSource();
+        _events.Setup(repository => repository.GetForUpdateAsync(_event.Id, false, stopping.Token))
+            .ReturnsAsync(_event);
+        _unitOfWork.AfterCommit = stopping.Cancel;
+
+        await _seatHandler.HandleAsync(new ReserveSeats(_bookingId, _event.Id), stopping.Token);
+
+        Assert.Equal(3, _event.AvailableSeats);
+        VerifyInvalidations(1);
+    }
+
+    private void VerifyInvalidations(int count)
+    {
+        _cache.Verify(cache => cache.RemoveAsync(CacheKeys.Event(_event.Id), CancellationToken.None), Times.Exactly(count));
+        _cache.VerifyNoOtherCalls();
     }
 
     private Task Command(bool cancel) =>
@@ -202,8 +269,17 @@ public sealed class BookingMessageHandlerTests
         _confirmationHandler.HandleAsync(
             new BookingConfirmed(_bookingId, _event.Id, Guid.NewGuid(), count, DateTimeOffset.UtcNow), default);
 
-    private sealed class ImmediateUnitOfWork : IUnitOfWork
+    private sealed class ObservedUnitOfWork : IUnitOfWork
     {
-        public Task<T> ExecuteAsync<T>(Func<Task<T>> operation, CancellationToken cancellationToken = default) => operation();
+        public Action? BeforeCommit { get; set; }
+        public Action? AfterCommit { get; set; }
+
+        public async Task<T> ExecuteAsync<T>(Func<Task<T>> operation, CancellationToken cancellationToken = default)
+        {
+            var result = await operation();
+            BeforeCommit?.Invoke();
+            AfterCommit?.Invoke();
+            return result;
+        }
     }
 }

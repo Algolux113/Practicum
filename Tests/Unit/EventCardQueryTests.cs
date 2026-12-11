@@ -130,5 +130,6 @@ public sealed class EventCardQueryTests
     }
 
     private EventCardQuery CreateQuery(ICacheService? cache = null) =>
-        new(new EventService(_repository.Object, Mock.Of<IUnitOfWork>()), cache ?? _cache.Object, new(CacheTtl));
+        new(new EventService(_repository.Object, Mock.Of<IUnitOfWork>(), new(Mock.Of<ICacheService>())),
+            cache ?? _cache.Object, new(CacheTtl));
 }
