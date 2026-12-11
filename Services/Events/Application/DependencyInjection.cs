@@ -9,6 +9,7 @@ public static class DependencyInjection
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.AddScoped<IEventService, EventService>();
+        services.AddScoped<EventCardQuery>();
         services.AddScoped<BookingConfirmationHandler>();
         services.AddScoped<BookingSeatHandler>();
         return services;

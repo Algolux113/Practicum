@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Options;
 using Practicum.Events.Application;
+using Practicum.Events.Application.Cache;
 using Practicum.Events.Infrastructure;
 using Practicum.Events.Infrastructure.Caching;
 using Practicum.Events.Infrastructure.Messaging;
@@ -17,6 +19,8 @@ public partial class Program
         builder.Services.AddApplication();
         builder.Services.AddRedisCache();
         builder.Services.Configure<RedisOptions>(builder.Configuration.GetSection(RedisOptions.SectionName));
+        builder.Services.AddSingleton(provider => new EventCardCacheOptions(TimeSpan.FromSeconds(
+            provider.GetRequiredService<IOptions<RedisOptions>>().Value.EventTtlSeconds)));
         builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("DefaultConnection"));
         builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
         builder.Services.Configure<KafkaOptions>(builder.Configuration.GetSection(KafkaOptions.SectionName));
