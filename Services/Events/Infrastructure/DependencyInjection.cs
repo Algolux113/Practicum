@@ -1,4 +1,7 @@
 using System.Text;
+using Practicum.Events.Infrastructure.Caching;
+using Microsoft.Extensions.Options;
+using StackExchange.Redis;
 using Practicum.Events.Application.Interfaces;
 using Practicum.Events.Infrastructure.DataAccess;
 using Practicum.Events.Infrastructure.DataAccess.Repositories;
@@ -38,6 +41,25 @@ public static class DependencyInjection
                 "Издатель и аудитория JWT обязательны.")
             .ValidateOnStart();
 
+        return services;
+    }
+
+    public static IServiceCollection AddRedisCache(this IServiceCollection services)
+    {
+        services.AddOptions<RedisOptions>()
+            .Validate(options => options.HasValidConnectionString(), "Строка подключения Redis некорректна.")
+            .Validate(options => options.EventTtlSeconds > 0 && options.TopEventsTtlSeconds > 0,
+                "TTL для карточки события и топа должны быть положительными.")
+            .Validate(options => options.ConnectTimeout > 0 && options.AsyncTimeout > 0 && options.SyncTimeout > 0,
+                "Тайм-ауты Redis должны быть положительными.")
+            .Validate(options => options.ConnectRetry >= 0 && !options.AbortOnConnectFail,
+                "Число повторов Redis должно быть неотрицательным, а AbortOnConnectFail должен быть false.")
+            .ValidateOnStart();
+
+        // Контейнер создаёт подключение при первом обращении к кэшу и освобождает его при остановке.
+        services.AddSingleton<IConnectionMultiplexer>(provider =>
+            ConnectionMultiplexer.Connect(provider.GetRequiredService<IOptions<RedisOptions>>().Value.CreateConnectionOptions()));
+        services.AddSingleton<ICacheService, RedisCacheService>();
         return services;
     }
 

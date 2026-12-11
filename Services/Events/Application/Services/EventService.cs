@@ -1,3 +1,4 @@
+using Practicum.Events.Application.Cache;
 using Practicum.Events.Application.Common;
 using Practicum.Events.Domain.Exceptions;
 using Practicum.Events.Application.Interfaces;
@@ -6,7 +7,8 @@ using Practicum.Events.Application.DTOs;
 
 namespace Practicum.Events.Application.Services;
 
-public class EventService(IEventRepository repository, IUnitOfWork unitOfWork) : IEventService
+public class EventService(
+    IEventRepository repository, IUnitOfWork unitOfWork, EventCardCacheInvalidator cacheInvalidator) : IEventService
 {
     private readonly IEventRepository _repository = repository;
     private readonly IUnitOfWork _unitOfWork = unitOfWork;
@@ -21,6 +23,7 @@ public class EventService(IEventRepository repository, IUnitOfWork unitOfWork) :
             await _repository.AddAsync(eventItem, cancellationToken);
             return true;
         }, cancellationToken);
+        await cacheInvalidator.InvalidateAsync(eventItem.Id);
         return eventItem;
     }
 
@@ -33,6 +36,7 @@ public class EventService(IEventRepository repository, IUnitOfWork unitOfWork) :
             existing.Update(dto.Title, dto.Description, dto.StartAt!.Value, dto.EndAt!.Value, dto.TotalSeats!.Value);
             return true;
         }, cancellationToken);
+        await cacheInvalidator.InvalidateAsync(id);
     }
     private static void Validate(EventDTO dto)
     {
@@ -80,6 +84,7 @@ public class EventService(IEventRepository repository, IUnitOfWork unitOfWork) :
 
             return true;
         }, cancellationToken);
+        await cacheInvalidator.InvalidateAsync(id);
     }
 
     private async Task<Event> GetForUpdateAsync(Guid id, CancellationToken cancellationToken) =>

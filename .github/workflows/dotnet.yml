@@ -10,6 +10,9 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      COMPOSE_PROJECT_NAME: practicum-sprint10-redis-regression-ci
+      TEST_TOP_EVENTS_TTL_SECONDS: "15"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
@@ -53,10 +56,29 @@ jobs:
       - name: Run integration tests
         env:
           TEST_KAFKA_OUTAGE: "1"
-        run: python3 Tests/EndToEnd/test_microservices.py
+          TEST_REDIS_INVALIDATION: "1"
+          TEST_REDIS_WRITE_FAILURES: "1"
+        run: |
+          python3 Tests/EndToEnd/test_microservices.py
+          python3 Tests/EndToEnd/test_redis_write_failures.py
+      - name: Check top events on an isolated stack
+        env:
+          COMPOSE_PROJECT_NAME: practicum-sprint10-topcheck-ci
+          EVENTS_PORT: "15202"
+          KAFKA_PORT: "19292"
+          TEST_TOP_EVENTS: "1"
+        run: |
+          docker compose -f compose.yaml -f Tests/EndToEnd/compose.top-events-test.yaml up --build -d --wait --wait-timeout 180 events redis
+          python3 Tests/EndToEnd/test_top_events.py
       - name: Show container logs on failure
         if: failure()
         run: docker compose logs --no-color --tail 100
+      - name: Show top-events stack logs on failure
+        if: failure()
+        run: docker compose -p practicum-sprint10-topcheck-ci -f compose.yaml -f Tests/EndToEnd/compose.top-events-test.yaml logs --no-color --tail 100
       - name: Remove the CI stack
         if: always()
         run: docker compose down --volumes
+      - name: Remove the top-events CI stack
+        if: always()
+        run: docker compose -p practicum-sprint10-topcheck-ci -f compose.yaml -f Tests/EndToEnd/compose.top-events-test.yaml down --volumes

@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Moq;
+using Practicum.Events.Application.Cache;
 using Practicum.Events.Application.Interfaces;
 using Practicum.Events.Application.Services;
 using Practicum.Events.Infrastructure.DataAccess;
@@ -15,7 +17,7 @@ public partial class EventServiceIntegrationTests : IDisposable
     private IEventService CreateEventService()
     {
         _context ??= new EventsDbContext(_options);
-        return new EventService(new EventRepository(_context), new UnitOfWork(_context));
+        return new EventService(new EventRepository(_context), new UnitOfWork(_context), new(Mock.Of<ICacheService>()));
     }
 
     private async Task ReserveSeatsAsync(Guid eventId, int count)
