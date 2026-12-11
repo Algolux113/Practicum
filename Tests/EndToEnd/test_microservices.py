@@ -28,7 +28,7 @@ def compose(*args, stdin=None, timeout=30):
     ).stdout.strip()
 
 
-class MicroservicesTests(unittest.TestCase):
+class MicroservicesTestCase(unittest.TestCase):
     def request(
         self, service, method, path, expected, token=None, payload=None, idempotency_key=None,
         *, expect_auth_problem=False,
@@ -111,6 +111,12 @@ class MicroservicesTests(unittest.TestCase):
 
         self.wait_until(deleted, f"Events did not release the seats before deleting {path}")
 
+    def update_card_title(self, event_path, admin, card, title):
+        data = {field: card[field] for field in ("description", "startAt", "endAt", "totalSeats")}
+        self.request("events", "PUT", event_path, 204, admin, {**data, "title": title})
+
+
+class MicroservicesTests(MicroservicesTestCase):
     def test_registration_rejects_overlong_login(self):
         error = self.request("users", "POST", "/auth/register", 400, payload={
             "login": "я" * 101,
@@ -300,10 +306,6 @@ class MicroservicesTests(unittest.TestCase):
     def event_cache(event_path, command):
         event_id = event_path.rsplit("/", 1)[-1]
         return compose("exec", "-T", "redis", "redis-cli", "--raw", command, f"event:{event_id}")
-
-    def update_card_title(self, event_path, admin, card, title):
-        data = {field: card[field] for field in ("description", "startAt", "endAt", "totalSeats")}
-        self.request("events", "PUT", event_path, 204, admin, {**data, "title": title})
 
     def test_event_card_cache_is_invalidated_by_crud(self):
         admin = self.login("Admin")

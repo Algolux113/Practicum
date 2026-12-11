@@ -81,6 +81,81 @@ public sealed class RedisCacheServiceTests
         await cache.RemoveAsync(Key);
     }
 
+    [Theory]
+    [InlineData(RedisErrorKind.NoReplicas)]
+    [InlineData(RedisErrorKind.ReadOnly)]
+    [InlineData(RedisErrorKind.Loading)]
+    [InlineData(RedisErrorKind.MasterDown)]
+    [InlineData(RedisErrorKind.ClusterDown)]
+    [InlineData(RedisErrorKind.TryAgain)]
+    [InlineData(RedisErrorKind.OutOfMemory)]
+    [InlineData(RedisErrorKind.Busy)]
+    [InlineData(RedisErrorKind.Misconfigured)]
+    public async Task TransientServerError_DegradesReadsAndWrites(RedisErrorKind kind)
+    {
+        var failure = new RedisServerException(kind, CommandFlags.None, "Сообщение сервера не определяет категорию.");
+        var ttl = TimeSpan.FromSeconds(1);
+        _database.Setup(database => database.StringGetAsync(Key, CommandFlags.None)).ThrowsAsync(failure);
+        _database.Setup(database => database.StringSetAsync(Key, It.IsAny<RedisValue>(), ttl,
+            false, When.Always, CommandFlags.None)).ThrowsAsync(failure);
+        _database.Setup(database => database.KeyDeleteAsync(Key, CommandFlags.None)).ThrowsAsync(failure);
+        var cache = CreateCache();
+
+        Assert.Null(await cache.GetAsync<EventResponse>(Key));
+        await cache.SetAsync(Key, Event, ttl);
+        await cache.RemoveAsync(Key);
+    }
+
+    [Theory]
+    [InlineData(RedisErrorKind.NoAuth)]
+    [InlineData(RedisErrorKind.WrongPass)]
+    [InlineData(RedisErrorKind.NoPermission)]
+    [InlineData(RedisErrorKind.UnknownCommand)]
+    [InlineData(RedisErrorKind.WrongType)]
+    [InlineData(RedisErrorKind.Unknown)]
+    public async Task PermanentOrUnknownServerError_PropagatesOnWrite(RedisErrorKind kind)
+    {
+        var failure = new RedisServerException(kind, CommandFlags.None, "Ошибка Redis.");
+        _database.Setup(database => database.KeyDeleteAsync(Key, CommandFlags.None)).ThrowsAsync(failure);
+
+        Assert.Same(failure, await Assert.ThrowsAsync<RedisServerException>(() => CreateCache().RemoveAsync(Key)));
+    }
+
+    [Fact]
+    public async Task WrongTypeOnRead_ReturnsCacheMiss()
+    {
+        _database.Setup(database => database.StringGetAsync(Key, CommandFlags.None))
+            .ThrowsAsync(new RedisServerException(RedisErrorKind.WrongType, CommandFlags.None, "Другой тип значения."));
+
+        Assert.Null(await CreateCache().GetAsync<EventResponse>(Key));
+    }
+
+    [Fact]
+    public async Task ConnectionAuthenticationFailure_Propagates()
+    {
+        var failure = new RedisConnectionException(ConnectionFailureType.AuthenticationFailure, CommandFlags.None,
+            "Ошибка аутентификации.", null, default);
+        _database.Setup(database => database.StringGetAsync(Key, CommandFlags.None)).ThrowsAsync(failure);
+
+        Assert.Same(failure, await Assert.ThrowsAsync<RedisConnectionException>(() => CreateCache().GetAsync<EventResponse>(Key)));
+    }
+
+    [Fact]
+    public async Task Cancellation_PropagatesWhenWriteIsRejected()
+    {
+        using var request = new CancellationTokenSource();
+        _database.Setup(database => database.KeyDeleteAsync(Key, CommandFlags.None)).Returns(() =>
+        {
+            request.Cancel();
+            return Task.FromException<bool>(new RedisServerException(RedisErrorKind.NoReplicas, CommandFlags.None,
+                "Недостаточно реплик."));
+        });
+
+        var failure = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => CreateCache().RemoveAsync(Key, request.Token));
+        Assert.Equal(request.Token, failure.CancellationToken);
+    }
+
     [Fact]
     public async Task Timeout_WithNoReplyReturnsCacheMiss()
     {

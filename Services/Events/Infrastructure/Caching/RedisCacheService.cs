@@ -28,7 +28,7 @@ public sealed class RedisCacheService(
             cancellationToken.ThrowIfCancellationRequested();
             return value.IsNull ? null : JsonSerializer.Deserialize<T>((string)value!, JsonOptions);
         }
-        catch (RedisServerException exception) when (exception.Message.StartsWith("WRONGTYPE ", StringComparison.Ordinal))
+        catch (RedisServerException exception) when (exception.Kind == RedisErrorKind.WrongType)
         {
             cancellationToken.ThrowIfCancellationRequested();
             logger.LogWarning("Значение в Redis имеет неподдерживаемый тип.");
@@ -77,20 +77,18 @@ public sealed class RedisCacheService(
         }
     }
 
-    private static bool IsCacheUnavailable(Exception exception)
+    private static bool IsCacheUnavailable(Exception exception) => exception switch
     {
-        if (exception is RedisConnectionException or RedisTimeoutException or TimeoutException)
-            return true;
-
-        if (exception is not RedisServerException serverError)
-            return false;
-
-        var code = serverError.Message.Split(' ', 2)[0];
-        return code is "LOADING" or "READONLY" or "TRYAGAIN" or "CLUSTERDOWN"
-            or "MASTERDOWN" or "BUSY" or "OOM" or "MISCONF";
-    }
+        RedisConnectionException connectionError => connectionError.FailureType != ConnectionFailureType.AuthenticationFailure,
+        RedisTimeoutException or TimeoutException => true,
+        RedisServerException serverError => serverError.Kind is
+            RedisErrorKind.NoReplicas or RedisErrorKind.ReadOnly or RedisErrorKind.Loading or RedisErrorKind.MasterDown
+            or RedisErrorKind.ClusterDown or RedisErrorKind.TryAgain or RedisErrorKind.OutOfMemory
+            or RedisErrorKind.Busy or RedisErrorKind.Misconfigured,
+        _ => false
+    };
 
     private void LogFailure(string operation, Exception exception) =>
-        logger.LogWarning("Операция Redis «{CacheOperation}» не выполнена: {FailureType}.",
-            operation, exception.GetType().Name);
+        logger.LogWarning("Операция Redis «{CacheOperation}» не выполнена: {FailureType}, категория ответа: {RedisErrorKind}.",
+            operation, exception.GetType().Name, (exception as RedisServerException)?.Kind);
 }
