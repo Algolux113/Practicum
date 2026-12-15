@@ -57,6 +57,14 @@ services:
     volumes:
       - users-db-data:/var/lib/postgresql/data
 
+  redis:
+    image: redis:7.2-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   events-db:
     <<: *postgres
     environment:
@@ -102,6 +110,7 @@ services:
       ConnectionStrings__DefaultConnection: Host=events-db;Port=5432;Database=events;Username=postgres;Password=postgres
       Kafka__BootstrapServers: kafka:29092
       Kafka__ConsumerGroup: practicum-events
+      Redis__ConnectionString: redis:6379
     depends_on:
       events-db:
         condition: service_healthy

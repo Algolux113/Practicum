@@ -30,6 +30,16 @@ public class EventRepository(EventsDbContext context) : IEventRepository
         return (items, totalCount);
     }
 
+    public async Task<IReadOnlyList<Event>> GetTopByPopularityAsync(
+        int limit, CancellationToken cancellationToken = default) =>
+        await _context.Events.AsNoTracking()
+            .Where(item => !item.IsDeleted && item.TotalSeats > 0)
+            // Масштаб numeric сохраняет различия близких долей даже при больших значениях вместимости.
+            .OrderByDescending(item => Math.Round((decimal)item.TotalSeats - item.AvailableSeats, 20) / item.TotalSeats)
+            .ThenBy(item => item.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
     public Task<Event?> GetAsync(
         Guid id, bool includeDeleted = false, CancellationToken cancellationToken = default)
     {

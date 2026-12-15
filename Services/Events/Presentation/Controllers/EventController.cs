@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Practicum.Events.Application.DTOs;
 using Practicum.Events.Application.Interfaces;
+using Practicum.Events.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 
 namespace Practicum.Events.Presentation.Controllers;
@@ -27,14 +28,17 @@ public class EventController(IEventService eventService) : ControllerBase
             result.TotalCount, result.Page, result.PageSize);
     }
 
+    [HttpGet("top")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(EventResponse[]), StatusCodes.Status200OK)]
+    public async Task<ActionResult<EventResponse[]>> GetTop([FromServices] TopEventsQuery query) =>
+        await query.GetAsync(HttpContext.RequestAborted);
+
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(EventResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<EventResponse>> Get(Guid id)
-    {
-        var eventItem = await _eventService.GetAsync(id, HttpContext.RequestAborted);
-        return EventResponse.From(eventItem);
-    }
+    public async Task<ActionResult<EventResponse>> Get(Guid id, [FromServices] EventCardQuery query) =>
+        await query.GetAsync(id, HttpContext.RequestAborted);
 
     [HttpPost]
     [Authorize(Roles = "Admin")]

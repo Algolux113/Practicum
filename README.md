@@ -2,7 +2,7 @@
 
 Учебный проект на C# и .NET 11: три сервиса для пользователей, событий и бронирований. У каждого сервиса своя база PostgreSQL.
 
-[Дорожная карта развития](ROADMAP.md)
+[Кэширование в Events](#кэширование-в-events) · [Дорожная карта развития](ROADMAP.md)
 
 ## Что посмотреть в первую очередь
 
@@ -14,10 +14,12 @@
 
 ## Архитектура и Swagger
 
-![Users, Events и Bookings с отдельными базами PostgreSQL; обмен через Kafka в режиме KRaft](portfolio/architecture.png)
+![Users, Events и Bookings с отдельными базами PostgreSQL, Kafka KRaft и Redis для чтения в Events](portfolio/architecture.png)
+
+[Исходник схемы](portfolio/architecture.html)
 
 [Users — регистрация и вход](portfolio/swagger-users.png) ·
-[Events — управление событиями](portfolio/swagger-events.png) ·
+[Events — карточка, топ-10 и управление событиями](portfolio/swagger-events.png) ·
 [Bookings — создание, просмотр и отмена брони](portfolio/swagger-bookings.png)
 
 <details>
@@ -25,7 +27,7 @@
 
 ![Swagger Users: регистрация, вход и кнопка Authorize](portfolio/swagger-users.png)
 
-![Swagger Events: операции CRUD и защищённые эндпоинты](portfolio/swagger-events.png)
+![Swagger Events: публичные запросы и операции CRUD](portfolio/swagger-events.png)
 
 ![Swagger Bookings: создание, просмотр и отмена брони](portfolio/swagger-bookings.png)
 
@@ -47,7 +49,7 @@
 Полный сценарий с созданием тестового события описан в разделе
 [«Проверка бронирования через Swagger»](#проверка-бронирования-через-swagger).
 
-## Спринт 9
+## Сервисы и данные
 
 В `Practicum.slnx` входят три ASP.NET Core API. У каждого свои проекты
 `Domain`, `Application`, `Infrastructure` и `Presentation`. Внутри сервиса
@@ -122,6 +124,121 @@ Bookings периодически сверяет `Pending` и `Confirmed` с Eve
 Статус обновляется асинхронно; при недоступности Kafka переход откладывается.
 При поэтапном обновлении обновите Events до Bookings.
 
+## Кэширование в Events
+
+Events использует Redis и Cache-Aside для двух публичных запросов. При попадании
+сервис возвращает DTO из кэша. При промахе он читает PostgreSQL, преобразует
+результат в DTO и пытается заполнить кэш. В Redis хранятся JSON-представления DTO,
+сериализованные через `System.Text.Json`.
+
+`ICacheService` находится в Application, а `RedisCacheService` — в Infrastructure.
+Events переиспользует один `IConnectionMultiplexer` на экземпляр приложения.
+PostgreSQL остаётся источником данных для резервирования. В карточке и топе поле
+`availableSeats` служит для отображения. Bookings запрашивает резерв через Kafka,
+и Events принимает решение по данным PostgreSQL.
+
+| Ключ | Назначение | TTL по умолчанию |
+| --- | --- | --- |
+| `event:{id}` | Карточка мероприятия | 300 секунд |
+| `events:top10` | Топ-10 популярных мероприятий | 60 секунд |
+
+Независимые TTL учитывают разные способы актуализации. Карточка удаляется из
+кэша при изменении, поэтому её TTL в 300 секунд служит запасным ограничением
+на срок хранения. Топ пересчитывается при промахе после истечения TTL.
+Интервал в 60 секунд ограничивает возраст рейтинга без пересчёта при каждой
+брони. Эти значения задают политику кэша.
+
+### Публичные запросы Events
+
+`GET /events/{id}` возвращает `200 OK` и одну карточку `EventResponse`.
+Отсутствующее или удалённое мероприятие при чтении из PostgreSQL даёт
+`404 ProblemDetails`. Такой результат в кэш не записывается.
+
+```powershell
+curl.exe http://localhost:5102/events/00000000-0000-0000-0000-000000000001
+```
+
+Пример `200 OK` для существующей карточки:
+
+```json
+{
+  "id": "00000000-0000-0000-0000-000000000001",
+  "title": "Вечер джаза",
+  "description": null,
+  "startAt": "2027-01-15T14:00:00Z",
+  "endAt": "2027-01-15T16:00:00Z",
+  "totalSeats": 10,
+  "availableSeats": 2
+}
+```
+
+`GET /events/top` доступен без JWT. Он возвращает `200 OK` и массив из
+не более чем 10 карточек. PostgreSQL вычисляет долю занятых мест
+`(totalSeats - availableSeats) / totalSeats` числовым делением, сортирует её
+по убыванию и при равенстве использует `id` по возрастанию. Удалённые мероприятия
+и записи с неположительной вместимостью исключаются. Завершившиеся мероприятия
+могут попасть в рейтинг. При отсутствии результатов возвращается и кэшируется
+пустой массив `[]`.
+
+```powershell
+curl.exe http://localhost:5102/events/top
+```
+
+Пример `200 OK`, если в рейтинге одно мероприятие:
+
+```json
+[
+  {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "title": "Вечер джаза",
+    "description": null,
+    "startAt": "2027-01-15T14:00:00Z",
+    "endAt": "2027-01-15T16:00:00Z",
+    "totalSeats": 10,
+    "availableSeats": 2
+  }
+]
+```
+
+### Инвалидация и отказоустойчивость
+
+Events пытается удалить карточку из Redis после фиксации PostgreSQL. Это
+относится к созданию, изменению и удалению через HTTP, к резервированию и
+освобождению мест через Kafka, а также к обработке старого подтверждения,
+которое само резервирует места. Повтор успешно обработанной команды может
+повторно удалить ключ без повторного изменения мест. `CheckBookingCompletion`
+проверяет завершение мероприятия без изменения остатка. Топ-10 актуализируется
+по TTL.
+
+При ожидаемом сбое Redis чтение идёт через PostgreSQL, а неудачные `SET` или
+`DEL` журналируются. После фиксации PostgreSQL отмена HTTP-запроса или
+остановка подписчика не прерывает попытку удалить ключ. У попытки сохраняется
+тайм-аут. Подписчик Kafka подтверждает сообщение после завершения обработчика.
+Например, при `NOREPLICAS` Redis может отвечать на чтение и отклонять
+`SET` и `DEL`. Events сохраняет успешный бизнес-результат.
+
+Адаптер отдельно обрабатывает ошибки соединения и тайм-ауты, а также
+типизированные ответы `NOREPLICAS`, `READONLY`, `LOADING`, `MASTERDOWN`,
+`CLUSTERDOWN`, `TRYAGAIN`, `OOM`, `BUSY` и `MISCONF`. `WRONGTYPE` при
+чтении и нечитаемый JSON считаются промахом. Отмена до фиксации, явные ошибки
+аутентификации или ACL, некорректные команды и неизвестные категории ошибок
+передаются вызывающему коду. Некорректные настройки Redis выявляются при запуске.
+
+По умолчанию `ConnectTimeout` составляет 1000 мс, `ConnectRetry` — 1,
+`AsyncTimeout` и `SyncTimeout` — 500 мс. `BacklogPolicy.FailFast` отключает
+накопление команд при разрыве соединения. `AbortOnConnectFail=false` позволяет
+запустить Events при недоступном Redis, а клиент восстанавливает соединение
+после его появления. Первое обращение может включать ожидание подключения.
+При промахе запрос может последовательно ждать ответа на `GET` и `SET`.
+
+Кэш и PostgreSQL согласованы в конечном счёте. Если удалить ключ не удалось,
+старая карточка может остаться до истечения оставшегося TTL. Параллельное
+чтение может взять прежний снимок до фиксации и записать его после инвалидации,
+назначив новый TTL. Операции бронирования во всех случаях проверяют остаток
+в PostgreSQL.
+
+## Запуск
+
 ### Запуск в Docker
 
 Запустите Docker с Compose и выполните из корня репозитория:
@@ -131,9 +248,16 @@ docker compose up --build -d --wait
 docker compose ps
 ```
 
-Compose запускает три API, отдельную базу PostgreSQL для каждого и Kafka в режиме
-KRaft без ZooKeeper. Один узел совмещает роли брокера и контроллера; такая
-конфигурация предназначена только для локального стенда.
+Compose запускает три API, отдельную базу PostgreSQL для каждого, Kafka в режиме
+KRaft и Redis 7.2 для Events. Один узел Kafka совмещает роли брокера и
+контроллера. Такая конфигурация предназначена для локального стенда.
+
+Redis доступен Events по `redis:6379` во внутренней сети Compose, без
+публикации порта на хосте. Compose задаёт `Redis__ConnectionString` и проверяет
+готовность Redis командой `redis-cli ping`. Events может стартовать независимо
+от Redis. Общая команда `docker compose up --wait` ждёт готовности всех
+запущенных сервисов, включая Redis. TTL можно настроить через
+`Redis__EventTtlSeconds` и `Redis__TopEventsTtlSeconds`.
 У каждого API свой многоступенчатый Dockerfile. В SDK-образе сервис собирается,
 а в итоговый ASP.NET Runtime-образ копируется только результат публикации.
 Swagger доступен на портах 5101 (Users), 5102 (Events) и 5103 (Bookings) по
@@ -196,40 +320,85 @@ dotnet run --project Services/Bookings/Presentation -- --environment Development
 
 Для обмена сообщениями при запуске через .NET потребуется Kafka на
 `localhost:9092`. Её можно поднять командой `docker compose up -d --wait kafka`.
+Для кэширования при прямом запуске Events задайте `Redis__ConnectionString`
+с адресом Redis, доступным с хоста. Значение по умолчанию — `localhost:6379`.
 
 ## Сборка и сквозные тесты
 
-Требуются .NET SDK 11, Docker с Compose и Python 3.10+. Версия SDK выбирается
-через `global.json`. Для создания миграций используйте `dotnet-ef` версии 11.x.
+Требуются .NET SDK 11, Docker с Compose и Python 3.10+. Версия SDK задаётся
+через `global.json`. Для сквозных тестов используйте отдельный проект Compose
+с собственными базами, Redis и Kafka. Запустите команды из корня репозитория
+в отдельном терминале PowerShell. На Linux используйте `python3`.
 
 ```powershell
-dotnet build
+dotnet build Practicum.slnx
 dotnet test Tests/Unit/Practicum.UnitTests.csproj
+
+$env:COMPOSE_PROJECT_NAME = "practicum-sprint10-redis-regression-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+$env:USERS_PORT = '15101'
+$env:EVENTS_PORT = '15102'
+$env:BOOKINGS_PORT = '15103'
+$env:KAFKA_PORT = '19092'
 $env:USERS_ALLOW_ADMIN_REGISTRATION = 'true'
-docker compose up --build -d --wait
-python Tests/EndToEnd/test_microservices.py
-Remove-Item Env:USERS_ALLOW_ADMIN_REGISTRATION
-docker compose up -d --force-recreate users
+$env:TEST_KAFKA_OUTAGE = '1'
+$env:TEST_REDIS_INVALIDATION = '1'
+$env:TEST_REDIS_WRITE_FAILURES = '1'
+
+docker compose up --build -d --wait --wait-timeout 180
+try {
+    python Tests/EndToEnd/test_microservices.py
+    python Tests/EndToEnd/test_redis_write_failures.py
+} finally {
+    docker compose down
+}
 ```
 
-Набор .NET проверяет правила домена, `BookingService`, обработчики команд Kafka,
-фильтрацию, пагинацию и валидацию Events, регистрацию, JWT и формат ошибок. Тесты
-EF Core с InMemory проверяют сценарии приложения и повтор транзакционной операции
-при конфликте. Для запуска набора .NET достаточно SDK. Для сквозного прогона
-используйте отдельный тестовый стек, как в примере выше. В CI флаг временно
-включается только на шаге запуска этого стека.
-CI сохраняет отчёт о покрытии юнит-тестов в артефакт `unit-test-coverage`.
-Сквозные тесты в этот процент не входят. Локально отчёт можно собрать командой
+Модульные тесты покрывают правила домена, сценарии приложения, повторы при
+конкурентном изменении данных, классификацию ошибок Redis, отмену и инвалидацию
+после сохранения. Основные E2E проверяют миграции, публичные и защищённые HTTP
+маршруты, Swagger, конкуренцию за последнее место, лимит броней, отмену,
+идемпотентность и обновление карточки при обработке Kafka.
+
+- `TEST_KAFKA_OUTAGE=1` включает временную остановку Kafka и проверку восстановления доставки команд.
+- `TEST_REDIS_INVALIDATION=1` включает остановку Redis, обновление события, чтение из PostgreSQL и проверку старой карточки после восстановления Redis.
+- `TEST_REDIS_WRITE_FAILURES=1` включает регрессии HTTP и Kafka при `NOREPLICAS`. Тесты временно меняют настройку тестового Redis и восстанавливают её после проверки.
+
+Для топ-10 нужен отдельный Compose-проект с пустой базой Events и Redis.
+`compose.top-events-test.yaml` включает `pg_stat_statements`, чтобы проверить
+выполненную PostgreSQL сортировку, ограничение и число возвращённых строк.
+Тот же файл позволяет уменьшить TTL топа на тестовом стенде. Следующие команды
+выполните из отдельного терминала:
+
+```powershell
+$env:COMPOSE_PROJECT_NAME = "practicum-sprint10-topcheck-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+$env:EVENTS_PORT = '15202'
+$env:KAFKA_PORT = '19292'
+$env:TEST_TOP_EVENTS = '1'
+$env:TEST_TOP_EVENTS_TTL_SECONDS = '15'
+
+docker compose -f compose.yaml -f Tests/EndToEnd/compose.top-events-test.yaml up --build -d --wait --wait-timeout 180 events redis
+try {
+    python Tests/EndToEnd/test_top_events.py
+} finally {
+    docker compose -f compose.yaml -f Tests/EndToEnd/compose.top-events-test.yaml down
+}
+```
+
+Тест топ-10 проверяет публичный маршрут, порядок при равной популярности,
+лимит, пустой кэшируемый результат, попадание без PostgreSQL, естественное
+истечение TTL и восстановление кэша после остановки Redis. Значение 15 секунд
+используется только на тестовом стенде. Для проверки обычного TTL задайте
+`TEST_TOP_EVENTS_TTL_SECONDS=60`.
+
+GitHub Actions настроен запускать сборку, unit-тесты и оба E2E-стенда при PR
+в `main`. Отчёт о покрытии unit-тестами сохраняется в артефакт
+`unit-test-coverage`. Локально его можно получить командой
 `dotnet test Tests/Unit/Practicum.UnitTests.csproj --collect "Code Coverage;Format=Cobertura"`.
 
-Сквозные тесты проверяют отдельные миграции и запросы на PostgreSQL, HTTP и Swagger,
-лимит при параллельных бронях, конкуренцию за последнее место, отмену и повторную
-доставку через Kafka. Проверки общей базы прежнего монолита заменены сценариями
-отдельных баз и обмена сообщениями. На Linux можно
-использовать `python3`. GitHub Actions собирает решение, запускает юнит-тесты
-и поднимает отдельный стек с PostgreSQL и Kafka. Для проверки восстановления отправки
-после сбоя задайте `TEST_KAFKA_OUTAGE=1` перед запуском тестов на отдельном стеке.
-Этот сценарий временно останавливает Kafka.
+Локально проверены 176 unit-тестов, 13 основных E2E,
+2 регрессии `NOREPLICAS` и интеграционный тест топ-10. Сборка завершилась
+без ошибок, с 10 известными предупреждениями `NU1903`. Для изменений
+спринта №10 запуск GitHub Actions ещё не подтверждён.
 
 ## Ошибки HTTP API
 
